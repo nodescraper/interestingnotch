@@ -56,16 +56,17 @@ struct OpenChamberBadgedProviderMark: View {
                 OpenChamberStateGlyph(headline: headline, size: size)
                     .overlay(alignment: .bottomTrailing) {
                         if let assetName {
-                            let badge = size * 0.52
+                            let badge = size * 0.5
                             Image(assetName)
                                 .renderingMode(.template)
                                 .resizable()
                                 .scaledToFit()
                                 .foregroundStyle(.white)
-                                .frame(width: badge * 0.72, height: badge * 0.72)
+                                .frame(width: badge * 0.68, height: badge * 0.68)
                                 .frame(width: badge, height: badge)
-                                .background(Circle().fill(Color.black))
-                                .offset(x: badge * 0.4, y: badge * 0.35)
+                                .background(Circle().fill(Color(white: 0.16)))
+                                .overlay(Circle().stroke(Color.black, lineWidth: 1.5))
+                                .offset(x: badge * 0.45, y: badge * 0.45)
                                 .transition(.scale.combined(with: .opacity))
                         }
                     }
@@ -120,7 +121,7 @@ struct OpenChamberStateGlyph: View {
     }
 }
 
-/// Three dots in a travelling wave, like a typing indicator.
+/// Three dots in a travelling wave inside a soft bubble, like a typing indicator.
 struct OpenChamberThinkingDots: View {
     let color: Color
 
@@ -128,15 +129,22 @@ struct OpenChamberThinkingDots: View {
         TimelineView(.animation) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
-                let dot = geo.size.width / 5
-                HStack(spacing: dot) {
-                    ForEach(0..<3, id: \.self) { index in
-                        let wave = max(0, sin(t * 2 * .pi * 1.2 - Double(index) * 0.95))
-                        Circle()
-                            .fill(color)
-                            .frame(width: dot, height: dot)
-                            .offset(y: -CGFloat(wave) * dot * 0.8)
-                            .opacity(0.4 + 0.6 * wave)
+                let width = geo.size.width
+                let bubbleHeight = min(geo.size.height, width * 0.66)
+                let dot = width * 0.16
+                ZStack {
+                    Capsule()
+                        .fill(color.opacity(0.22))
+                        .frame(width: width, height: bubbleHeight)
+                    HStack(spacing: dot * 0.55) {
+                        ForEach(0..<3, id: \.self) { index in
+                            let wave = max(0, sin(t * 2 * .pi * 1.2 - Double(index) * 0.95))
+                            Circle()
+                                .fill(color)
+                                .frame(width: dot, height: dot)
+                                .offset(y: -CGFloat(wave) * dot * 0.45)
+                                .opacity(0.45 + 0.55 * wave)
+                        }
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -241,12 +249,11 @@ struct OpenChamberCompactReadout: View {
 
     private func readoutText(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.system(size: 13, weight: .regular, design: .rounded))
+            .font(.system(size: 12, weight: .medium, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(color)
             .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .fixedSize(horizontal: true, vertical: false)
+            .minimumScaleFactor(0.7)
             .contentTransition(.numericText())
     }
 }

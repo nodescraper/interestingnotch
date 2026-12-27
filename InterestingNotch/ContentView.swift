@@ -277,14 +277,23 @@ struct ContentView: View {
     // Same proportions as the timer / recorder activities: one small visual
     // on the leading side, a short readout on the trailing side.
 
+    /// Sized like the music activity (one icon each side), widening only
+    /// as much as the elapsed-time readout actually needs.
     private var openChamberTrailingWidth: CGFloat {
-        vm.hasNotch ? 64 : 60
+        let snapshot = compactOpenChamberLiveSnapshot ?? lastCompactOpenChamberSnapshot
+        switch snapshot?.headline {
+        case .thinking?, .tool?, .waiting?:
+            guard let since = snapshot?.runningSince else { return nativeTimerVisualSize }
+            return Date().timeIntervalSince(since) >= 3600 ? 50 : 36
+        default:
+            return nativeTimerVisualSize
+        }
     }
 
     private var openChamberCompactWidth: CGFloat {
         vm.closedNotchSize.width - 4
             + (2 * liveActivityEdgeMargin)
-            + nativeTimerVisualSize + openChamberTrailingWidth + 10
+            + nativeTimerVisualSize + openChamberTrailingWidth
     }
 
     private var hasCompactOpenChamberActivity: Bool {
@@ -1142,7 +1151,7 @@ struct ContentView: View {
                 OpenChamberBadgedProviderMark(
                     assetName: snapshot.leadLogoAssetName,
                     headline: snapshot.headline,
-                    size: max(0, nativeTimerVisualSize - 9)
+                    size: max(0, nativeTimerVisualSize - 4)
                 )
                 .overlay(alignment: .topTrailing) {
                     if snapshot.activeCount > 1 {
@@ -1163,8 +1172,7 @@ struct ContentView: View {
                     .frame(width: vm.closedNotchSize.width - 4 + (2 * liveActivityEdgeMargin))
 
                 OpenChamberCompactReadout(snapshot: snapshot)
-                    .frame(width: openChamberTrailingWidth, height: displayClosedNotchHeight, alignment: .trailing)
-                    .padding(.trailing, 4)
+                    .frame(width: openChamberTrailingWidth, height: displayClosedNotchHeight, alignment: .center)
             }
             .frame(width: openChamberCompactWidth, height: displayClosedNotchHeight, alignment: .center)
             .animation(.spring(response: 0.4, dampingFraction: 0.85), value: snapshot)
