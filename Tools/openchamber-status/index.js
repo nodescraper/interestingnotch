@@ -73,8 +73,12 @@ export default {
 
     const update = (id, patch) => {
       if (!id) return
-      const prev = sessions.get(id) ?? { state: "idle", tool: null, parentID: null, finishedAt: null }
-      sessions.set(id, { ...prev, ...patch, updatedAt: Date.now() })
+      const prev = sessions.get(id) ?? { state: "idle", tool: null, parentID: null, finishedAt: null, startedAt: null }
+      const next = { ...prev, ...patch, updatedAt: Date.now() }
+      // startedAt marks when the current run began, for the elapsed-time readout.
+      if (next.state === "idle" || next.state === "error") next.startedAt = null
+      else if (!next.startedAt) next.startedAt = Date.now()
+      sessions.set(id, next)
       lookupTitle(id)
       schedule()
     }
@@ -83,8 +87,10 @@ export default {
       const d = event?.data ?? event?.properties ?? {}
       const id = d.sessionID
       switch (event?.type) {
-        case "session.execution.started":
         case "session.step.started":
+          if (d.model?.providerID) update(id, { provider: d.model.providerID, model: d.model.id ?? null })
+        // falls through
+        case "session.execution.started":
         case "session.reasoning.started":
         case "session.text.started":
           if (sessions.get(id)?.state !== "waiting") update(id, { state: "thinking", tool: null })

@@ -274,20 +274,17 @@ struct ContentView: View {
     }
 
     // MARK: OpenChamber status — compact width
-
-    private var openChamberLeadingWidth: CGFloat {
-        nativeTimerVisualSize + 4
-    }
+    // Same proportions as the timer / recorder activities: one small visual
+    // on the leading side, a short readout on the trailing side.
 
     private var openChamberTrailingWidth: CGFloat {
-        vm.hasNotch ? 150 : 132
+        vm.hasNotch ? 64 : 60
     }
 
     private var openChamberCompactWidth: CGFloat {
         vm.closedNotchSize.width - 4
             + (2 * liveActivityEdgeMargin)
-            + openChamberLeadingWidth
-            + openChamberTrailingWidth
+            + nativeTimerVisualSize + openChamberTrailingWidth + 10
     }
 
     private var hasCompactOpenChamberActivity: Bool {
@@ -1141,47 +1138,36 @@ struct ContentView: View {
 
         @ViewBuilder
         private func openChamberCompactActivity(snapshot: OpenChamberStatusSnapshot) -> some View {
-            let headline = snapshot.headline
-
             HStack(spacing: 0) {
-                ZStack {
-                    Circle()
-                        .stroke(headline.color.opacity(0.5), lineWidth: 2)
-
-                    Image(systemName: headline.symbol)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(headline.color)
-                        .symbolEffect(.pulse, isActive: headline == .waiting || headline == .thinking)
+                OpenChamberProviderMark(
+                    assetName: snapshot.leadLogoAssetName,
+                    headline: snapshot.headline,
+                    size: max(0, nativeTimerVisualSize - 6)
+                )
+                .overlay(alignment: .topTrailing) {
+                    if snapshot.activeCount > 1 {
+                        Text("\(snapshot.activeCount)")
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 3)
+                            .frame(minWidth: 11, minHeight: 11)
+                            .background(Color.white, in: Capsule())
+                            .offset(x: 5, y: -4)
+                            .transition(.scale.combined(with: .opacity))
+                    }
                 }
-                .frame(width: nativeTimerVisualSize, height: nativeTimerVisualSize)
-                .frame(width: openChamberLeadingWidth, height: displayClosedNotchHeight, alignment: .leading)
-                .padding(.leading, 4)
+                .frame(width: nativeTimerVisualSize, height: displayClosedNotchHeight)
 
                 Rectangle()
                     .fill(.black)
                     .frame(width: vm.closedNotchSize.width - 4 + (2 * liveActivityEdgeMargin))
 
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(headline.label)
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .contentTransition(.opacity)
-
-                    if snapshot.activeCount > 1 {
-                        Text("\(snapshot.activeCount) agents")
-                            .font(.system(size: 10, weight: .medium, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.white.opacity(0.55))
-                            .lineLimit(1)
-                    }
-                }
-                .frame(width: openChamberTrailingWidth, height: displayClosedNotchHeight, alignment: .trailing)
-                .padding(.trailing, 4)
+                OpenChamberCompactReadout(snapshot: snapshot)
+                    .frame(width: openChamberTrailingWidth, height: displayClosedNotchHeight, alignment: .trailing)
+                    .padding(.trailing, 4)
             }
             .frame(width: openChamberCompactWidth, height: displayClosedNotchHeight, alignment: .center)
-            .clipped()
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: snapshot)
         }
 
         // MARK: - OpenCode Go usage — compact closed-notch activity

@@ -33,6 +33,95 @@ struct OpenChamberSessionStatus: Codable, Equatable, Identifiable, Sendable {
     /// Milliseconds since epoch, as written by the hook (`Date.now()`).
     let updatedAt: Double
     let finishedAt: Double?
+    /// When the current run began (ms since epoch); nil while idle.
+    let startedAt: Double?
+    /// OpenCode provider and model of the latest step, e.g. "claude-agent" / "opus".
+    let provider: String?
+    let model: String?
+
+    var headline: OpenChamberStatusSnapshot.Headline {
+        switch state {
+        case .waiting: .waiting
+        case .error: .error
+        case .tool: .tool(tool)
+        case .thinking: .thinking
+        case .idle: .idle
+        }
+    }
+
+    var runningSince: Date? {
+        startedAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+    }
+
+    /// Asset name of the provider logo (Assets.xcassets/ProviderLogos), if one matches.
+    var logoAssetName: String? {
+        OpenChamberProviderLogo.assetName(provider: provider, model: model)
+    }
+}
+
+/// Maps OpenCode provider and model IDs to the provider logos bundled from OpenChamber.
+enum OpenChamberProviderLogo {
+    private static let bundled: Set<String> = [
+        "anthropic", "bailian-coding-plan", "claude-code", "cline", "command-code", "cursor", "evroc",
+        "exe-dev", "github-copilot", "gocode", "google", "llmapi", "lmstudio", "minimax-cn-coding-plan",
+        "minimax-coding-plan", "nano-gpt", "ollama", "openai", "openrouter", "typesafe", "wafer-ai",
+        "xai", "zai-coding-plan", "zhipuai-coding-plan",
+    ]
+
+    private static let aliases: [String: String] = [
+        "claude-agent": "claude-code",
+        "claude": "claude-code",
+        "copilot": "github-copilot",
+        "gemini": "google",
+        "google-vertex": "google",
+        "vertex": "google",
+        "zai": "zai-coding-plan",
+        "zhipuai": "zhipuai-coding-plan",
+        "minimax": "minimax-coding-plan",
+        "wafer.ai": "wafer-ai",
+    ]
+
+    static func assetName(provider: String?, model: String?) -> String? {
+        if let provider = provider?.lowercased() {
+            let key = aliases[provider] ?? provider
+            if bundled.contains(key) { return "provider-\(key)" }
+        }
+        // Gateways (opencode, openrouter-like proxies): fall back to the model family.
+        guard let model = model?.lowercased() else { return nil }
+        let families: [(String, String)] = [
+            ("claude", "anthropic"), ("opus", "anthropic"), ("sonnet", "anthropic"), ("haiku", "anthropic"),
+            ("gpt", "openai"), ("o3", "openai"), ("o4", "openai"), ("codex", "openai"),
+            ("gemini", "google"), ("grok", "xai"), ("glm", "zai-coding-plan"), ("minimax", "minimax-coding-plan"),
+        ]
+        for (needle, key) in families where model.contains(needle) { return "provider-\(key)" }
+        return nil
+    }
+}
+
+enum OpenChamberToolSymbol {
+    static func symbol(for tool: String?) -> String {
+        let name = tool?.lowercased() ?? ""
+        switch true {
+        case name.contains("shell") || name.contains("bash"): return "terminal.fill"
+        case name.contains("edit") || name.contains("write") || name.contains("patch"): return "pencil"
+        case name.contains("read"): return "doc.text.fill"
+        case name.contains("grep") || name.contains("glob") || name.contains("search") || name.contains("find"):
+            return "magnifyingglass"
+        case name.contains("fetch") || name.contains("web") || name.contains("browser"): return "globe"
+        case name.contains("task") || name.contains("subagent") || name.contains("agent"): return "person.2.fill"
+        case name.contains("execute"): return "curlybraces"
+        default: return "wrench.and.screwdriver.fill"
+        }
+    }
+}
+
+enum OpenChamberFormatting {
+    /// "0:42", "12:05", "1:03:12".
+    static func elapsed(since start: Date, now: Date = Date()) -> String {
+        let total = max(0, Int(now.timeIntervalSince(start)))
+        let h = total / 3600, m = total % 3600 / 60, s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
 }
 
 private struct OpenChamberStatusFile: Codable {
@@ -58,11 +147,25 @@ struct OpenChamberStatusSnapshot: Equatable, Sendable {
     let activeSessions: [OpenChamberSessionStatus]
     /// Number of OpenCode processes with a fresh heartbeat.
     let connectedProcesses: Int
+    /// Logo of the most recently updated session, so "Done" keeps its provider.
+    var recentLogoAssetName: String? = nil
 
     static let offline = OpenChamberStatusSnapshot(headline: .offline, activeSessions: [], connectedProcesses: 0)
 
     var isOnline: Bool { connectedProcesses > 0 }
     var activeCount: Int { activeSessions.count }
+
+    /// The session the compact view features: the most urgent active one.
+    var leadSession: OpenChamberSessionStatus? { activeSessions.first }
+
+    var leadLogoAssetName: String? {
+        leadSession?.logoAssetName ?? activeSessions.lazy.compactMap(\.logoAssetName).first ?? recentLogoAssetName
+    }
+
+    /// Start of the longest-running active session.
+    var runningSince: Date? {
+        activeSessions.compactMap(\.runningSince).min()
+    }
 }
 
 extension OpenChamberStatusSnapshot.Headline {
@@ -176,7 +279,10 @@ actor OpenChamberStatusReader {
         return OpenChamberStatusSnapshot(
             headline: headline,
             activeSessions: active,
-            connectedProcesses: connected
+            connectedProcesses: connected,
+            recentLogoAssetName: sessions
+                .sorted { $0.updatedAt > $1.updatedAt }
+                .lazy.compactMap(\.logoAssetName).first
         )
     }
 
