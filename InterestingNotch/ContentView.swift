@@ -1139,10 +1139,10 @@ struct ContentView: View {
         @ViewBuilder
         private func openChamberCompactActivity(snapshot: OpenChamberStatusSnapshot) -> some View {
             HStack(spacing: 0) {
-                OpenChamberProviderMark(
+                OpenChamberBadgedProviderMark(
                     assetName: snapshot.leadLogoAssetName,
                     headline: snapshot.headline,
-                    size: max(0, nativeTimerVisualSize - 6)
+                    size: max(0, nativeTimerVisualSize - 9)
                 )
                 .overlay(alignment: .topTrailing) {
                     if snapshot.activeCount > 1 {

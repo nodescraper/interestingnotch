@@ -42,6 +42,42 @@ struct OpenChamberProviderMark: View {
     }
 }
 
+/// Provider logo with the live activity as a small badge in its bottom-right
+/// corner, like an app icon badge. Without a logo, the activity glyph stands alone.
+struct OpenChamberBadgedProviderMark: View {
+    let assetName: String?
+    let headline: OpenChamberStatusSnapshot.Headline
+    var size: CGFloat
+
+    var body: some View {
+        if assetName == nil {
+            OpenChamberStateGlyph(headline: headline, size: size)
+        } else {
+            OpenChamberProviderMark(assetName: assetName, headline: headline, size: size)
+                .overlay(alignment: .bottomTrailing) {
+                    if let badge = badgeSize {
+                        OpenChamberStateGlyph(headline: headline, size: badge.glyph)
+                            .frame(width: badge.width, height: badge.height)
+                            .background(Capsule().fill(Color.black))
+                            .overlay(Capsule().stroke(Color.black, lineWidth: 1.5))
+                            .offset(x: badge.width * 0.4, y: badge.height * 0.35)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: headline)
+        }
+    }
+
+    /// Thinking dots get a wider capsule so the dots stay readable.
+    private var badgeSize: (width: CGFloat, height: CGFloat, glyph: CGFloat)? {
+        switch headline {
+        case .thinking: (size * 0.78, size * 0.5, size * 0.6)
+        case .tool, .waiting, .error: (size * 0.6, size * 0.6, size * 0.48)
+        case .finished, .idle, .offline: nil
+        }
+    }
+}
+
 /// The animated state indicator.
 struct OpenChamberStateGlyph: View {
     let headline: OpenChamberStatusSnapshot.Headline
@@ -154,12 +190,15 @@ struct OpenChamberDoneCheck: View {
     @State private var bounce = false
 
     var body: some View {
-        Image(systemName: "checkmark.circle.fill")
-            .resizable()
-            .scaledToFit()
-            .foregroundStyle(color)
-            .symbolEffect(.bounce, value: bounce)
-            .onAppear { bounce.toggle() }
+        GeometryReader { geo in
+            // Drawn at 80% of the box so the bounce overshoot stays inside it.
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: min(geo.size.width, geo.size.height) * 0.8, weight: .semibold))
+                .foregroundStyle(color)
+                .symbolEffect(.bounce, value: bounce)
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .onAppear { bounce.toggle() }
     }
 }
 
@@ -170,24 +209,22 @@ struct OpenChamberCompactReadout: View {
 
     var body: some View {
         let headline = snapshot.headline
+        // The activity itself lives in the logo badge; this side is time, then the outcome.
         HStack(spacing: 6) {
             switch headline {
-            case .thinking, .tool:
-                OpenChamberStateGlyph(headline: headline, size: glyphSize)
+            case .thinking, .tool, .waiting:
                 if let since = snapshot.runningSince {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        readoutText(OpenChamberFormatting.elapsed(since: since, now: context.date), color: .white)
+                        readoutText(
+                            OpenChamberFormatting.elapsed(since: since, now: context.date),
+                            color: headline == .waiting ? headline.color : .white
+                        )
                     }
                 }
-            case .waiting:
-                OpenChamberStateGlyph(headline: headline, size: glyphSize)
-                readoutText("You", color: headline.color)
-            case .finished:
-                OpenChamberStateGlyph(headline: headline, size: glyphSize)
-                readoutText("Done", color: headline.color)
-            case .error:
-                OpenChamberStateGlyph(headline: headline, size: glyphSize)
-                readoutText("Error", color: headline.color)
+            case .finished, .error:
+                // Pictogram only; inset so effects like the done bounce have room.
+                OpenChamberStateGlyph(headline: headline, size: glyphSize + 2)
+                    .padding(3)
             case .idle, .offline:
                 EmptyView()
             }
