@@ -113,12 +113,8 @@ struct OpenChamberThinkingDots: View {
             let t = context.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
                 let width = geo.size.width
-                let bubbleHeight = min(geo.size.height, width * 0.78)
-                let dot = width * 0.19
+                let dot = width * 0.22
                 ZStack {
-                    Capsule()
-                        .fill(color.opacity(0.22))
-                        .frame(width: width, height: bubbleHeight)
                     HStack(spacing: dot * 0.55) {
                         ForEach(0..<3, id: \.self) { index in
                             let wave = max(0, sin(t * 2 * .pi * 1.2 - Double(index) * 0.95))
