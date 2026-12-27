@@ -227,6 +227,11 @@ extension Defaults.Keys {
     static let sportsStarredPlayersData = Key<Data?>("sportsStarredPlayersData", default: nil)
     static let sportsShowLiveInClosedNotch = Key<Bool>("sportsShowLiveInClosedNotch", default: true)
     static let sportsMaximumMatches = Key<Int>("sportsMaximumMatches", default: 7)
+    static let openCodeLimitsShowInClosedNotch = Key<Bool>("openCodeLimitsShowInClosedNotch", default: true)
+    static let openCodeLimitsRefreshInterval = Key<Int>("openCodeLimitsRefreshInterval", default: 120)
+    static let openCodeLimitsShowWeekly = Key<Bool>("openCodeLimitsShowWeekly", default: true)
+    static let openCodeLimitsShowMonthly = Key<Bool>("openCodeLimitsShowMonthly", default: true)
+    static let openChamberStatusShowInClosedNotch = Key<Bool>("openChamberStatusShowInClosedNotch", default: true)
     
     // MARK: Behavior
     static let minimumHoverDuration = Key<TimeInterval>("minimumHoverDuration", default: 0.3)

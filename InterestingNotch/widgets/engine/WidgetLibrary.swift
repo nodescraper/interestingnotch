@@ -9,7 +9,7 @@ import Foundation
 
 enum WidgetLibrary {
     static var bundledManifests: [WidgetManifest] {
-        [calendarManifest, colorPickerManifest, timerManifest, sportsManifest, clipboardHistoryManifest, voiceRecorderManifest, fileConverterManifest, systemMonitorManifest]
+        [calendarManifest, colorPickerManifest, timerManifest, sportsManifest, clipboardHistoryManifest, voiceRecorderManifest, fileConverterManifest, systemMonitorManifest, openCodeLimitsManifest, openChamberStatusManifest]
     }
 
     static func seedBundledManifestsIfNeeded(
@@ -188,8 +188,54 @@ enum WidgetLibrary {
             interactive: .init(type: .fileConverter)
         )
     }
+    
+        private static var openCodeLimitsManifest: WidgetManifest {
+            WidgetManifest(
+                schema: 1,
+                kind: .interactive,
+                id: "opencode-go-usage",
+                name: "OpenCode Go Usage",
+                author: "NodeScraper",
+                source: nil,
+                extract: nil,
+                render: .init(
+                    template: .iconLabel,
+                    slots: [
+                        "icon": .string("chart.bar.fill"),
+                        "label": .string("OpenCode Go limits"),
+                        "color": .string("accent"),
+                    ]
+                ),
+                onTap: nil,
+                permissions: nil,
+                interactive: .init(type: .openCodeLimits)
+            )
+        }
 
-    private static var systemMonitorManifest: WidgetManifest {
+        private static var openChamberStatusManifest: WidgetManifest {
+            WidgetManifest(
+                schema: 1,
+                kind: .interactive,
+                id: "openchamber-status",
+                name: "OpenChamber",
+                author: "NodeScraper",
+                source: nil,
+                extract: nil,
+                render: .init(
+                    template: .iconLabel,
+                    slots: [
+                        "icon": .string("bubble.left.and.text.bubble.right.fill"),
+                        "label": .string("Agent status"),
+                        "color": .string("accent"),
+                    ]
+                ),
+                onTap: nil,
+                permissions: nil,
+                interactive: .init(type: .openChamberStatus)
+            )
+        }
+
+        private static var systemMonitorManifest: WidgetManifest {
         WidgetManifest(
             schema: 1,
             kind: .data,

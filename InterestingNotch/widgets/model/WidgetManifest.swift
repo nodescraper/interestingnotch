@@ -139,7 +139,7 @@ struct WidgetManifest: Codable, Identifiable, Hashable, Sendable {
 
         struct Interactive: Codable, Hashable, Sendable {
         let type: Kind
-
+    
         enum Kind: String, Codable, Sendable {
             case calendar
             case colorPicker = "color-picker"
@@ -148,6 +148,8 @@ struct WidgetManifest: Codable, Identifiable, Hashable, Sendable {
             case clipboardHistory = "clipboard-history"
             case voiceRecorder = "voice-recorder"
             case fileConverter = "file-converter"
+            case openCodeLimits = "opencode-limits"
+            case openChamberStatus = "openchamber-status"
         }
     }
 }

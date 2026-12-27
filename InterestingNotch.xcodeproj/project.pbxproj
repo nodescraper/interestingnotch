@@ -79,6 +79,8 @@
 		11A0D0333A00000100000001 /* WidgetsPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A0D0323A00000100000001 /* WidgetsPageView.swift */; };
 		11A0D0353A00000100000001 /* WidgetTabResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A0D0343A00000100000001 /* WidgetTabResolver.swift */; };
 		11A0D0373A00000100000001 /* WidgetTabPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A0D0363A00000100000001 /* WidgetTabPageView.swift */; };
+		OPCWP0013A00000100000001 /* OpenCodeLimitsWidgetPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = OPCWP0023A00000100000001 /* OpenCodeLimitsWidgetPageView.swift */; };
+		A47D4A25085B72303A8CD13F /* OpenChamberStatusWidgetPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A159BA40F0BD5F214192E2E6 /* OpenChamberStatusWidgetPageView.swift */; };
 		11A0D0393A00000100000001 /* WidgetGridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A0D0383A00000100000001 /* WidgetGridView.swift */; };
 		11A0D03E3A00000100000001 /* WorkshopWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A0D03D3A00000100000001 /* WorkshopWindow.swift */; };
 		11A0D0403A00000100000001 /* WorkshopWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A0D03F3A00000100000001 /* WorkshopWindowController.swift */; };
@@ -215,6 +217,10 @@
 		SPORT0013A00000100000001 /* SportsWidgetModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = SPORT0023A00000100000001 /* SportsWidgetModel.swift */; };
 		SPORT0033A00000100000001 /* SportsWidgetPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = SPORT0043A00000100000001 /* SportsWidgetPageView.swift */; };
 		SPORT0053A00000100000001 /* SportsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = SPORT0063A00000100000001 /* SportsSettingsView.swift */; };
+		OPENC0013A00000100000001 /* OpenCodeLimitsWidgetModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = OPENC0023A00000100000001 /* OpenCodeLimitsWidgetModel.swift */; };
+		140BB80256F8FE8E05484150 /* OpenChamberStatusWidgetModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7AC2241C41E2ED9DD1AFEE4 /* OpenChamberStatusWidgetModel.swift */; };
+		OPENC0033A00000100000001 /* OpenCodeLimitsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = OPENC0043A00000100000001 /* OpenCodeLimitsSettingsView.swift */; };
+		4FBE877BAA2561F2D693C5D4 /* OpenChamberStatusSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2665C50E11DB6C127880CAD /* OpenChamberStatusSettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -327,6 +333,8 @@
 		11A0D0323A00000100000001 /* WidgetsPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetsPageView.swift; sourceTree = "<group>"; };
 		11A0D0343A00000100000001 /* WidgetTabResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetTabResolver.swift; sourceTree = "<group>"; };
 		11A0D0363A00000100000001 /* WidgetTabPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetTabPageView.swift; sourceTree = "<group>"; };
+		OPCWP0023A00000100000001 /* OpenCodeLimitsWidgetPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeLimitsWidgetPageView.swift; sourceTree = "<group>"; };
+		A159BA40F0BD5F214192E2E6 /* OpenChamberStatusWidgetPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenChamberStatusWidgetPageView.swift; sourceTree = "<group>"; };
 		11A0D0383A00000100000001 /* WidgetGridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetGridView.swift; sourceTree = "<group>"; };
 		11A0D03D3A00000100000001 /* WorkshopWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkshopWindow.swift; sourceTree = "<group>"; };
 		11A0D03F3A00000100000001 /* WorkshopWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkshopWindowController.swift; sourceTree = "<group>"; };
@@ -461,6 +469,10 @@
 		SPORT0023A00000100000001 /* SportsWidgetModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsWidgetModel.swift; sourceTree = "<group>"; };
 		SPORT0043A00000100000001 /* SportsWidgetPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsWidgetPageView.swift; sourceTree = "<group>"; };
 		SPORT0063A00000100000001 /* SportsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SportsSettingsView.swift; sourceTree = "<group>"; };
+		OPENC0023A00000100000001 /* OpenCodeLimitsWidgetModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeLimitsWidgetModel.swift; sourceTree = "<group>"; };
+		F7AC2241C41E2ED9DD1AFEE4 /* OpenChamberStatusWidgetModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenChamberStatusWidgetModel.swift; sourceTree = "<group>"; };
+		OPENC0043A00000100000001 /* OpenCodeLimitsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeLimitsSettingsView.swift; sourceTree = "<group>"; };
+		B2665C50E11DB6C127880CAD /* OpenChamberStatusSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenChamberStatusSettingsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -673,6 +685,8 @@
 				11A0D0473A00000100000001 /* ColorPickerWidgetModel.swift */,
 				11A0D0513A00000100000001 /* TimerWidgetModel.swift */,
 				SPORT0023A00000100000001 /* SportsWidgetModel.swift */,
+				OPENC0023A00000100000001 /* OpenCodeLimitsWidgetModel.swift */,
+				F7AC2241C41E2ED9DD1AFEE4 /* OpenChamberStatusWidgetModel.swift */,
 				11A0D06F3A00000100000001 /* ClipboardHistoryWidgetModel.swift */,
 				11A0D0553A00000100000001 /* VoiceRecorderWidgetModel.swift */,
 				FCNV10003A00000100000001 /* FileConverterWidgetModel.swift */,
@@ -720,6 +734,8 @@
 				11A0D0383A00000100000001 /* WidgetGridView.swift */,
 				11A0D0303A00000100000001 /* WidgetCardView.swift */,
 				11A0D0363A00000100000001 /* WidgetTabPageView.swift */,
+				OPCWP0023A00000100000001 /* OpenCodeLimitsWidgetPageView.swift */,
+				A159BA40F0BD5F214192E2E6 /* OpenChamberStatusWidgetPageView.swift */,
 				11A0D0343A00000100000001 /* WidgetTabResolver.swift */,
 				11A0D0323A00000100000001 /* WidgetsPageView.swift */,
 				11A0D0243A00000100000001 /* WidgetSlotRenderer.swift */,
@@ -767,6 +783,8 @@
 				11DB266D2EDD0CDF001EA0CF /* OSDSettingsView.swift */,
 				11DB266E2EDD0CDF001EA0CF /* MediaSettingsView.swift */,
 				SPORT0063A00000100000001 /* SportsSettingsView.swift */,
+				OPENC0043A00000100000001 /* OpenCodeLimitsSettingsView.swift */,
+				B2665C50E11DB6C127880CAD /* OpenChamberStatusSettingsView.swift */,
 				11DB266F2EDD0CDF001EA0CF /* SettingsHelpers.swift */,
 				11DB26702EDD0CDF001EA0CF /* ShelfSettingsView.swift */,
 				11DB26712EDD0CDF001EA0CF /* ShortcutsSettingsView.swift */,
@@ -1357,6 +1375,8 @@
 				11DB267C2EDD0CDF001EA0CF /* OSDSettingsView.swift in Sources */,
 				11DB267D2EDD0CDF001EA0CF /* MediaSettingsView.swift in Sources */,
 				SPORT0053A00000100000001 /* SportsSettingsView.swift in Sources */,
+				OPENC0033A00000100000001 /* OpenCodeLimitsSettingsView.swift in Sources */,
+				4FBE877BAA2561F2D693C5D4 /* OpenChamberStatusSettingsView.swift in Sources */,
 				14D570C62C5F38210011E668 /* InterestingHeader.swift in Sources */,
 				14C08BB62C8DE42D000F8AA0 /* CalendarManager.swift in Sources */,
 				C4FF00012C00000000000001 /* CaffeineManager.swift in Sources */,
@@ -1397,6 +1417,8 @@
 				11A0D0483A00000100000001 /* ColorPickerWidgetModel.swift in Sources */,
 				11A0D0523A00000100000001 /* TimerWidgetModel.swift in Sources */,
 				SPORT0013A00000100000001 /* SportsWidgetModel.swift in Sources */,
+				OPENC0013A00000100000001 /* OpenCodeLimitsWidgetModel.swift in Sources */,
+				140BB80256F8FE8E05484150 /* OpenChamberStatusWidgetModel.swift in Sources */,
 				11A0D0703A00000100000001 /* ClipboardHistoryWidgetModel.swift in Sources */,
 				11A0D0563A00000100000001 /* VoiceRecorderWidgetModel.swift in Sources */,
 				FCNV10013A00000100000001 /* FileConverterWidgetModel.swift in Sources */,
@@ -1422,6 +1444,8 @@
 				11A0D0393A00000100000001 /* WidgetGridView.swift in Sources */,
 				11A0D0313A00000100000001 /* WidgetCardView.swift in Sources */,
 				11A0D0373A00000100000001 /* WidgetTabPageView.swift in Sources */,
+				OPCWP0013A00000100000001 /* OpenCodeLimitsWidgetPageView.swift in Sources */,
+				A47D4A25085B72303A8CD13F /* OpenChamberStatusWidgetPageView.swift in Sources */,
 				11A0D0353A00000100000001 /* WidgetTabResolver.swift in Sources */,
 				11A0D0333A00000100000001 /* WidgetsPageView.swift in Sources */,
 				11A0D03E3A00000100000001 /* WorkshopWindow.swift in Sources */,
@@ -1485,7 +1509,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 286;
+				CURRENT_PROJECT_VERSION = 287;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "InterestingNotch Tests";
@@ -1513,7 +1537,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 286;
+				CURRENT_PROJECT_VERSION = 287;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "InterestingNotch Tests";
@@ -1541,14 +1565,14 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 286;
+				CURRENT_PROJECT_VERSION = 287;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = InterestingNotchXPCHelper/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = InterestingNotch;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.1.4;
+				MARKETING_VERSION = 1.1.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nodescraper.interestingnotch.InterestingNotchXPCHelper;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1566,7 +1590,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Developer ID Application";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 286;
+				CURRENT_PROJECT_VERSION = 287;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -1574,7 +1598,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = InterestingNotch;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.1.4;
+				MARKETING_VERSION = 1.1.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nodescraper.interestingnotch.InterestingNotchXPCHelper;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -1722,7 +1746,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 286;
+				CURRENT_PROJECT_VERSION = 287;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"InterestingNotch/Preview Content\"";
 				DEVELOPMENT_TEAM = SX4A7T7RQ7;
@@ -1755,7 +1779,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.1.4;
+				MARKETING_VERSION = 1.1.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nodescraper.interestingnotch;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1788,7 +1812,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 286;
+				CURRENT_PROJECT_VERSION = 287;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"InterestingNotch/Preview Content\"";
 				DEVELOPMENT_TEAM = SX4A7T7RQ7;
@@ -1820,7 +1844,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.1.4;
+				MARKETING_VERSION = 1.1.5;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nodescraper.interestingnotch;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";

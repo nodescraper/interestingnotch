@@ -74,3 +74,5 @@ demo-peek.json
 
 # Local agent notes
 AGENTS.md
+# Local Pi runtime state
+.atl/

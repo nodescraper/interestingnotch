@@ -145,6 +145,10 @@ private enum WidgetRuntimeResolver {
             return VoiceRecorderWidgetModel(widgetID: manifest.id)
         case .fileConverter:
             return FileConverterWidgetModel(widgetID: manifest.id)
+        case .openCodeLimits:
+            return OpenCodeLimitsWidgetModel(widgetID: manifest.id)
+        case .openChamberStatus:
+            return OpenChamberStatusWidgetModel(widgetID: manifest.id)
         }
     }
 

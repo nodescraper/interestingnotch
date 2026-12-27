@@ -15,10 +15,12 @@ private enum WorkshopSection: String, CaseIterable, Identifiable {
     case calendar
     case media
     case sports
+    case openCodeLimits
+    case openChamberStatus
     case customWidgets
-
+    
     var id: Self { self }
-
+    
     var title: String {
         switch self {
         case .browse: "Widgets"
@@ -27,10 +29,12 @@ private enum WorkshopSection: String, CaseIterable, Identifiable {
         case .calendar: "Calendar"
         case .media: "Media"
         case .sports: "Sports"
+        case .openCodeLimits: "OpenCode Go"
+        case .openChamberStatus: "OpenChamber"
         case .customWidgets: "Custom Widgets"
         }
     }
-
+    
     var systemImage: String {
         switch self {
         case .browse: "square.grid.2x2"
@@ -39,6 +43,8 @@ private enum WorkshopSection: String, CaseIterable, Identifiable {
         case .calendar: "calendar"
         case .media: "play.circle.fill"
         case .sports: "sportscourt"
+        case .openCodeLimits: "chart.bar.fill"
+        case .openChamberStatus: "bubble.left.and.text.bubble.right.fill"
         case .customWidgets: "sparkles.rectangle.stack"
         }
     }
@@ -75,6 +81,8 @@ struct WorkshopWindow: View {
                     workshopSidebarItem(.media)
                 }
                 Section("Beta") {
+                    workshopSidebarItem(.openCodeLimits)
+                    workshopSidebarItem(.openChamberStatus)
                     workshopSidebarItem(.customWidgets)
                 }
             }
@@ -99,6 +107,10 @@ struct WorkshopWindow: View {
                     Media()
                 case .section(.sports):
                     SportsSettingsView()
+                case .section(.openCodeLimits):
+                    OpenCodeLimitsSettingsView()
+                case .section(.openChamberStatus):
+                    OpenChamberStatusSettingsView()
                 case .section(.customWidgets):
                     CustomWidgetsSettingsView()
                 case .installedWidget(let widgetID):

@@ -16,6 +16,8 @@ enum WidgetTabPageKind: Equatable {
     case voiceRecorder
     case fileConverter
     case systemMonitor
+    case openCodeLimits
+    case openChamberStatus
     case placeholder
 }
 
@@ -45,6 +47,12 @@ enum WidgetTabPageResolver {
                 return .voiceRecorder
             case .fileConverter:
                 return .fileConverter
+            // OpenCode Go usage gets a properly-sized page using the
+            // same scheme/templates as the other built-in widgets.
+            case .openCodeLimits:
+                return .openCodeLimits
+            case .openChamberStatus:
+                return .openChamberStatus
             case .none:
                 break
             }
@@ -112,6 +120,10 @@ struct WidgetTabPageView: View {
                     }
                 case .systemMonitor:
                     SystemMonitorWidgetPageView(widget: widget)
+                case .openCodeLimits:
+                    OpenCodeLimitsWidgetPageView(widget: widget)
+                case .openChamberStatus:
+                    OpenChamberStatusWidgetPageView(widget: widget)
                 case .placeholder:
                     content(for: widget)
                 }

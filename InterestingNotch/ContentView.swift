@@ -16,11 +16,13 @@ import SwiftUIIntrospect
 private enum CompactActivityKind: String {
     case recorder
     case timer
+    case openChamberStatus
     case sports
     case bluetooth
     case caffeine
     case customPeek
     case music
+    case openCodeLimits
 }
 
 @MainActor
@@ -50,6 +52,8 @@ struct ContentView: View {
     @State private var lastCompactTimerModel: TimerWidgetModel?
     @State private var lastCompactRecorderModel: VoiceRecorderWidgetModel?
     @State private var lastCompactSportsGame: GameSnapshot?
+    @State private var lastCompactOpenCodeModel: OpenCodeLimitsWidgetModel?
+    @State private var lastCompactOpenChamberSnapshot: OpenChamberStatusSnapshot?
     @State private var lastBluetoothConnectionEvent: BluetoothConnectionEvent?
     @State private var lastCompactActivityKind: CompactActivityKind?
 
@@ -231,6 +235,25 @@ struct ContentView: View {
             + compactSportsTrailingWidth(for: game)
     }
 
+    // MARK: OpenCode Go usage — compact width
+
+    /// Width of the leading (left) visual that hugs the notch: a small gauge.
+    private var openCodeLimitsLeadingWidth: CGFloat {
+        nativeTimerVisualSize + 4
+    }
+
+    /// Width of the trailing (right) text that shows window usage.
+    private var openCodeLimitsTrailingWidth: CGFloat {
+        vm.hasNotch ? 150 : 132
+    }
+
+    private var openCodeLimitsCompactWidth: CGFloat {
+        vm.closedNotchSize.width - 4
+            + (2 * liveActivityEdgeMargin)
+            + openCodeLimitsLeadingWidth
+            + openCodeLimitsTrailingWidth
+    }
+
     private var hasCompactTimerActivity: Bool {
         compactTimerLiveModel != nil
             && !vm.hideOnClosed
@@ -239,6 +262,36 @@ struct ContentView: View {
 
     private var hasCompactSportsActivity: Bool {
         compactSportsGame != nil
+            && !vm.hideOnClosed
+            && (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
+    }
+
+    private var hasCompactOpenCodeActivity: Bool {
+        Defaults[.openCodeLimitsShowInClosedNotch]
+            && compactOpenCodeLiveModel != nil
+            && !vm.hideOnClosed
+            && (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
+    }
+
+    // MARK: OpenChamber status — compact width
+
+    private var openChamberLeadingWidth: CGFloat {
+        nativeTimerVisualSize + 4
+    }
+
+    private var openChamberTrailingWidth: CGFloat {
+        vm.hasNotch ? 150 : 132
+    }
+
+    private var openChamberCompactWidth: CGFloat {
+        vm.closedNotchSize.width - 4
+            + (2 * liveActivityEdgeMargin)
+            + openChamberLeadingWidth
+            + openChamberTrailingWidth
+    }
+
+    private var hasCompactOpenChamberActivity: Bool {
+        compactOpenChamberLiveSnapshot != nil
             && !vm.hideOnClosed
             && (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
     }
@@ -277,12 +330,14 @@ struct ContentView: View {
     private var activeCompactActivityKind: CompactActivityKind? {
         if hasCompactRecorderActivity { return .recorder }
         if hasCompactTimerActivity { return .timer }
+        if hasCompactOpenChamberActivity { return .openChamberStatus }
 
         // Short-lived announcement peeks should pre-empt sports so the closed
         // notch can transition away from a live match and surface the alert.
         if hasBluetoothConnectionActivity { return .bluetooth }
         if hasCaffeineCompactActivity { return .caffeine }
         if hasCompactCustomPeekActivity { return .customPeek }
+        if hasCompactOpenCodeActivity { return .openCodeLimits }
         if hasCompactSportsActivity { return .sports }
         if hasCompactMusicActivity { return .music }
         return nil
@@ -317,6 +372,10 @@ struct ContentView: View {
                 return max(0, compactSportsWidth(for: game) - vm.closedNotchSize.width)
             }
             return nativeTimerCompactExtraWidth
+        case .openChamberStatus:
+            return max(0, openChamberCompactWidth - vm.closedNotchSize.width)
+        case .openCodeLimits:
+            return max(0, openCodeLimitsCompactWidth - vm.closedNotchSize.width)
         case .bluetooth:
             return max(0, bluetoothCompactWidth - vm.closedNotchSize.width)
         case .caffeine:
@@ -349,6 +408,10 @@ struct ContentView: View {
                 return compactSportsWidth(for: game)
             }
             return nativeTimerCompactWidth
+        case .openChamberStatus:
+            return openChamberCompactWidth
+        case .openCodeLimits:
+            return openCodeLimitsCompactWidth
         case .bluetooth:
             return bluetoothCompactWidth
         case .caffeine:
@@ -553,6 +616,22 @@ struct ContentView: View {
                         DispatchQueue.main.async {
                             if let sportsGame = compactSportsGame {
                                 lastCompactSportsGame = sportsGame
+                            }
+                            syncCompactSneakPeekLifecycle()
+                        }
+                    }
+                    .onReceive(compactOpenChamberModelPublisher) { _ in
+                        DispatchQueue.main.async {
+                            if let snapshot = compactOpenChamberLiveSnapshot {
+                                lastCompactOpenChamberSnapshot = snapshot
+                            }
+                            syncCompactSneakPeekLifecycle()
+                        }
+                    }
+                    .onReceive(compactOpenCodeModelPublisher) { _ in
+                        DispatchQueue.main.async {
+                            if let openCodeModel = compactOpenCodeLiveModel {
+                                lastCompactOpenCodeModel = openCodeModel
                             }
                             syncCompactSneakPeekLifecycle()
                         }
@@ -972,6 +1051,16 @@ struct ContentView: View {
                 SportsCompactActivity(game: game)
                     .frame(width: compactSportsWidth(for: game), height: displayClosedNotchHeight, alignment: .center)
             }
+        case .openChamberStatus:
+            if let snapshot = compactOpenChamberLiveSnapshot ?? lastCompactOpenChamberSnapshot {
+                openChamberCompactActivity(snapshot: snapshot)
+                    .frame(width: openChamberCompactWidth, height: displayClosedNotchHeight, alignment: .center)
+            }
+        case .openCodeLimits:
+            if let model = compactOpenCodeLiveModel ?? lastCompactOpenCodeModel {
+                openCodeLimitsCompactActivity(model: model)
+                    .frame(width: openCodeLimitsCompactWidth, height: displayClosedNotchHeight, alignment: .center)
+            }
         case .bluetooth:
             if let event = bluetoothDeviceMonitor.currentEvent ?? lastBluetoothConnectionEvent {
                 BluetoothConnectionCompactActivity(event: event)
@@ -1041,12 +1130,159 @@ struct ContentView: View {
         caffeineManager.isActive ? "cup.and.saucer.fill" : "cup.and.saucer"
     }
 
-    private var caffeineCompactTimeLabel: String {
-        guard let remaining = caffeineManager.remaining else { return "Until off" }
-        let totalMinutes = max(1, Int(ceil(remaining / 60)))
-        if totalMinutes >= 60 { return "\(totalMinutes / 60)h \(totalMinutes % 60)m" }
-        return "\(totalMinutes)m"
-    }
+        private var caffeineCompactTimeLabel: String {
+            guard let remaining = caffeineManager.remaining else { return "Until off" }
+            let totalMinutes = max(1, Int(ceil(remaining / 60)))
+            if totalMinutes >= 60 { return "\(totalMinutes / 60)h \(totalMinutes % 60)m" }
+            return "\(totalMinutes)m"
+        }
+
+        // MARK: - OpenChamber status — compact closed-notch activity
+
+        @ViewBuilder
+        private func openChamberCompactActivity(snapshot: OpenChamberStatusSnapshot) -> some View {
+            let headline = snapshot.headline
+
+            HStack(spacing: 0) {
+                ZStack {
+                    Circle()
+                        .stroke(headline.color.opacity(0.5), lineWidth: 2)
+
+                    Image(systemName: headline.symbol)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(headline.color)
+                        .symbolEffect(.pulse, isActive: headline == .waiting || headline == .thinking)
+                }
+                .frame(width: nativeTimerVisualSize, height: nativeTimerVisualSize)
+                .frame(width: openChamberLeadingWidth, height: displayClosedNotchHeight, alignment: .leading)
+                .padding(.leading, 4)
+
+                Rectangle()
+                    .fill(.black)
+                    .frame(width: vm.closedNotchSize.width - 4 + (2 * liveActivityEdgeMargin))
+
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(headline.label)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .contentTransition(.opacity)
+
+                    if snapshot.activeCount > 1 {
+                        Text("\(snapshot.activeCount) agents")
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.55))
+                            .lineLimit(1)
+                    }
+                }
+                .frame(width: openChamberTrailingWidth, height: displayClosedNotchHeight, alignment: .trailing)
+                .padding(.trailing, 4)
+            }
+            .frame(width: openChamberCompactWidth, height: displayClosedNotchHeight, alignment: .center)
+            .clipped()
+        }
+
+        // MARK: - OpenCode Go usage — compact closed-notch activity
+
+        @ViewBuilder
+        private func openCodeLimitsCompactActivity(model: OpenCodeLimitsWidgetModel) -> some View {
+            let windows = openCodeLimitWindows(for: model)
+            let primary = openCodePrimaryWindow(windows)
+
+            HStack(spacing: 0) {
+                // Leading visual: a compact ring gauge for the primary window.
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.16), lineWidth: 2)
+
+                    Circle()
+                        .trim(from: 0, to: openCodeRingFraction(for: primary))
+                        .stroke(
+                            openCodeAccentColor(for: primary?.usagePercent ?? 0),
+                            style: StrokeStyle(lineWidth: 2, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+
+                    Image(systemName: "chart.bar.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+                .frame(width: nativeTimerVisualSize, height: nativeTimerVisualSize)
+                .frame(width: openCodeLimitsLeadingWidth, height: displayClosedNotchHeight, alignment: .leading)
+                .padding(.leading, 4)
+
+                Rectangle()
+                    .fill(.black)
+                    .frame(width: vm.closedNotchSize.width - 4 + (2 * liveActivityEdgeMargin))
+
+                HStack(alignment: .center, spacing: 0) {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(openCodePrimarySummary(primary))
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .contentTransition(.numericText())
+
+                        if let secondary = openCodeSecondaryWindow(windows), secondary.key != primary?.key {
+                            Text(secondary.compactSummary)
+                                .font(.system(size: 10, weight: .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(.white.opacity(0.55))
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(width: openCodeLimitsTrailingWidth, height: displayClosedNotchHeight, alignment: .trailing)
+                .padding(.trailing, 4)
+            }
+            .frame(width: openCodeLimitsCompactWidth, height: displayClosedNotchHeight, alignment: .center)
+            .clipped()
+        }
+
+        /// Windows the user asked to surface (respects show-weekly / show-monthly).
+        private func openCodeLimitWindows(for model: OpenCodeLimitsWidgetModel) -> [OpenCodeUsageWindow] {
+            guard let snapshot = model.snapshot else { return [] }
+
+            var windows: [OpenCodeUsageWindow] = []
+            if let rolling = snapshot.rolling { windows.append(rolling) }
+            if Defaults[.openCodeLimitsShowWeekly], let weekly = snapshot.weekly { windows.append(weekly) }
+            if Defaults[.openCodeLimitsShowMonthly], let monthly = snapshot.monthly { windows.append(monthly) }
+            return windows
+        }
+
+        private func openCodePrimaryWindow(_ windows: [OpenCodeUsageWindow]) -> OpenCodeUsageWindow? {
+            windows.max(by: { $0.usagePercent < $1.usagePercent })
+        }
+
+        private func openCodeSecondaryWindow(_ windows: [OpenCodeUsageWindow]) -> OpenCodeUsageWindow? {
+            let primary = openCodePrimaryWindow(windows)
+            return windows.first { $0.key != primary?.key }
+        }
+
+        private func openCodeRingFraction(for window: OpenCodeUsageWindow?) -> CGFloat {
+            guard let usagePercent = window?.usagePercent else { return 0 }
+            return min(max(CGFloat(usagePercent) / 100.0, 0.02), 1)
+        }
+
+        private func openCodePrimarySummary(_ window: OpenCodeUsageWindow?) -> String {
+            guard let window else { return "--" }
+            return "\(window.label) \(window.usagePercent)%"
+        }
+
+        /// Warm amber → orange → red as a window approaches its cap.
+        private func openCodeAccentColor(for percent: Int) -> Color {
+            switch percent {
+            case 80...: return .red
+            case 50..<80:
+                return Color(red: 0.96, green: 0.52, blue: 0.20)
+            default:
+                return Color(red: 0.98, green: 0.72, blue: 0.30)
+            }
+        }
 
     @ViewBuilder
     private func BluetoothConnectionCompactActivity(event: BluetoothConnectionEvent) -> some View {
@@ -1731,8 +1967,52 @@ struct ContentView: View {
         else {
             return nil
         }
-
+    
         return model
+    }
+
+    private var compactOpenChamberModel: OpenChamberStatusWidgetModel? {
+        widgetEngine.widgets.first(where: {
+            $0.manifest.kind == .interactive && $0.manifest.interactive?.type == .openChamberStatus
+        })?.interactiveRuntime as? OpenChamberStatusWidgetModel
+    }
+
+    /// Non-nil only when the widget opts in to the closed notch and has something to show.
+    private var compactOpenChamberLiveSnapshot: OpenChamberStatusSnapshot? {
+        guard let model = compactOpenChamberModel, model.showsInClosedNotch else { return nil }
+        return model.snapshot
+    }
+
+    private var compactOpenChamberModelPublisher: AnyPublisher<Void, Never> {
+        guard let model = compactOpenChamberModel else {
+            return Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
+        }
+        return model.objectWillChange.eraseToAnyPublisher()
+    }
+
+    private var compactOpenCodeModel: OpenCodeLimitsWidgetModel? {
+        guard
+            let widget = widgetEngine.widgets.first(where: {
+                $0.manifest.kind == .interactive && $0.manifest.interactive?.type == .openCodeLimits
+            }),
+            let model = widget.interactiveRuntime as? OpenCodeLimitsWidgetModel
+        else {
+            return nil
+        }
+    
+        return model
+    }
+
+    private var compactOpenCodeLiveModel: OpenCodeLimitsWidgetModel? {
+        guard let model = compactOpenCodeModel, model.hasLiveData else { return nil }
+        return model
+    }
+
+    private var compactOpenCodeModelPublisher: AnyPublisher<Void, Never> {
+        guard let model = compactOpenCodeModel else {
+            return Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
+        }
+        return model.objectWillChange.eraseToAnyPublisher()
     }
 
     private var compactSportsModelPublisher: AnyPublisher<Void, Never> {
