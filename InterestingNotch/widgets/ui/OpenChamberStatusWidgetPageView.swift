@@ -42,38 +42,46 @@ struct OpenChamberProviderMark: View {
     }
 }
 
-/// Provider logo with the live activity as a small badge in its bottom-right
-/// corner, like an app icon badge. Without a logo, the activity glyph stands alone.
+/// The live activity as the main icon, with the provider logo as a small
+/// badge in its bottom-right corner. When nothing is running (done, idle),
+/// the provider logo stands alone.
 struct OpenChamberBadgedProviderMark: View {
     let assetName: String?
     let headline: OpenChamberStatusSnapshot.Headline
     var size: CGFloat
 
     var body: some View {
-        if assetName == nil {
-            OpenChamberStateGlyph(headline: headline, size: size)
-        } else {
-            OpenChamberProviderMark(assetName: assetName, headline: headline, size: size)
-                .overlay(alignment: .bottomTrailing) {
-                    if let badge = badgeSize {
-                        OpenChamberStateGlyph(headline: headline, size: badge.glyph)
-                            .frame(width: badge.width, height: badge.height)
-                            .background(Capsule().fill(Color.black))
-                            .overlay(Capsule().stroke(Color.black, lineWidth: 1.5))
-                            .offset(x: badge.width * 0.4, y: badge.height * 0.35)
-                            .transition(.scale.combined(with: .opacity))
+        Group {
+            if showsActivity {
+                OpenChamberStateGlyph(headline: headline, size: size)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let assetName {
+                            let badge = size * 0.52
+                            Image(assetName)
+                                .renderingMode(.template)
+                                .resizable()
+                                .scaledToFit()
+                                .foregroundStyle(.white)
+                                .frame(width: badge * 0.72, height: badge * 0.72)
+                                .frame(width: badge, height: badge)
+                                .background(Circle().fill(Color.black))
+                                .offset(x: badge * 0.4, y: badge * 0.35)
+                                .transition(.scale.combined(with: .opacity))
+                        }
                     }
-                }
-                .animation(.spring(response: 0.35, dampingFraction: 0.8), value: headline)
+            } else if assetName != nil {
+                OpenChamberProviderMark(assetName: assetName, headline: headline, size: size)
+            } else {
+                OpenChamberStateGlyph(headline: headline, size: size)
+            }
         }
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: headline)
     }
 
-    /// Thinking dots get a wider capsule so the dots stay readable.
-    private var badgeSize: (width: CGFloat, height: CGFloat, glyph: CGFloat)? {
+    private var showsActivity: Bool {
         switch headline {
-        case .thinking: (size * 0.78, size * 0.5, size * 0.6)
-        case .tool, .waiting, .error: (size * 0.6, size * 0.6, size * 0.48)
-        case .finished, .idle, .offline: nil
+        case .thinking, .tool, .waiting, .error: true
+        case .finished, .idle, .offline: false
         }
     }
 }
