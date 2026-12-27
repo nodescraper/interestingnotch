@@ -293,7 +293,12 @@ struct ContentView: View {
     private var openChamberCompactWidth: CGFloat {
         vm.closedNotchSize.width - 4
             + (2 * liveActivityEdgeMargin)
-            + nativeTimerVisualSize + openChamberTrailingWidth
+            + openChamberLeadingWidth + openChamberTrailingWidth
+    }
+
+    /// A little wider than the icon so the status glyph can be drawn large.
+    private var openChamberLeadingWidth: CGFloat {
+        nativeTimerVisualSize + 6
     }
 
     private var hasCompactOpenChamberActivity: Bool {
@@ -1151,7 +1156,7 @@ struct ContentView: View {
                 OpenChamberBadgedProviderMark(
                     assetName: snapshot.leadLogoAssetName,
                     headline: snapshot.headline,
-                    size: max(0, nativeTimerVisualSize - 4)
+                    size: nativeTimerVisualSize + 2
                 )
                 .overlay(alignment: .topTrailing) {
                     if snapshot.activeCount > 1 {
@@ -1165,7 +1170,7 @@ struct ContentView: View {
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
-                .frame(width: nativeTimerVisualSize, height: displayClosedNotchHeight)
+                .frame(width: openChamberLeadingWidth, height: displayClosedNotchHeight)
 
                 Rectangle()
                     .fill(.black)

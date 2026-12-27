@@ -56,7 +56,7 @@ struct OpenChamberBadgedProviderMark: View {
                 OpenChamberStateGlyph(headline: headline, size: size)
                     .overlay(alignment: .bottomTrailing) {
                         if let assetName {
-                            let badge = size * 0.5
+                            let badge = size * 0.46
                             Image(assetName)
                                 .renderingMode(.template)
                                 .resizable()
@@ -130,8 +130,8 @@ struct OpenChamberThinkingDots: View {
             let t = context.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
                 let width = geo.size.width
-                let bubbleHeight = min(geo.size.height, width * 0.66)
-                let dot = width * 0.16
+                let bubbleHeight = min(geo.size.height, width * 0.78)
+                let dot = width * 0.19
                 ZStack {
                     Capsule()
                         .fill(color.opacity(0.22))
