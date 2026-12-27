@@ -68,7 +68,7 @@ struct OpenChamberStatusWidgetPageView: View {
     }
 
     private var activeText: String {
-        guard snapshot.isOnline else { return "OpenCode is not connected" }
+        guard snapshot.isOnline else { return "Start OpenCode to see agent status" }
         switch snapshot.activeCount {
         case 0: return "No agents running"
         case 1: return "1 agent active"
@@ -132,7 +132,7 @@ struct OpenChamberStatusWidgetPageView: View {
             Image(systemName: snapshot.isOnline ? "moon.zzz.fill" : "wifi.slash")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.35))
-            Text(snapshot.isOnline ? "All quiet" : "Waiting for OpenCode")
+            Text(snapshot.isOnline ? "All quiet" : "No OpenCode session has reported yet")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.5))
         }

@@ -68,7 +68,7 @@ struct OpenChamberStatusSnapshot: Equatable, Sendable {
 extension OpenChamberStatusSnapshot.Headline {
     var label: String {
         switch self {
-        case .offline: "Offline"
+        case .offline: "Not running"
         case .idle: "Idle"
         case .finished: "Done"
         case .thinking: "Thinking"

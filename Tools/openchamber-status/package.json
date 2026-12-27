@@ -1,5 +1,6 @@
 {
   "name": "interesting-notch-openchamber-status",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "main": "index.js"
 }

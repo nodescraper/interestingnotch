@@ -32,7 +32,7 @@ struct OpenChamberStatusSettingsView: View {
 
             Section {
                 Text("Status comes from the InterestingNotch hook for OpenCode. Add it to your OpenCode config "
-                    + "under \"plugin\", pointing at Tools/openchamber-status/plugin.js in the InterestingNotch repo.")
+                    + "under \"plugin\", pointing at the Tools/openchamber-status folder in the InterestingNotch repo.")
             } header: {
                 Text("Setup")
             } footer: {
