@@ -42,9 +42,7 @@ struct OpenChamberProviderMark: View {
     }
 }
 
-/// The live activity as the main icon, with the provider logo as a small
-/// badge in its bottom-right corner. When nothing is running (done, idle),
-/// the provider logo stands alone.
+/// The live activity while an agent works; the provider logo once it's done.
 struct OpenChamberBadgedProviderMark: View {
     let assetName: String?
     let headline: OpenChamberStatusSnapshot.Headline
@@ -53,23 +51,8 @@ struct OpenChamberBadgedProviderMark: View {
     var body: some View {
         Group {
             if showsActivity {
+                // Only the status while the agent works; the provider shows once it's done.
                 OpenChamberStateGlyph(headline: headline, size: size)
-                    .overlay(alignment: .bottomTrailing) {
-                        if let assetName {
-                            let badge = size * 0.46
-                            Image(assetName)
-                                .renderingMode(.template)
-                                .resizable()
-                                .scaledToFit()
-                                .foregroundStyle(.white)
-                                .frame(width: badge * 0.68, height: badge * 0.68)
-                                .frame(width: badge, height: badge)
-                                .background(Circle().fill(Color(white: 0.16)))
-                                .overlay(Circle().stroke(Color.black, lineWidth: 1.5))
-                                .offset(x: badge * 0.45, y: badge * 0.45)
-                                .transition(.scale.combined(with: .opacity))
-                        }
-                    }
             } else if assetName != nil {
                 OpenChamberProviderMark(assetName: assetName, headline: headline, size: size)
             } else {
