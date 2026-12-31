@@ -366,9 +366,8 @@ private struct GHMessage: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Image(systemName: "chevron.left.forwardslash.chevron.right")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.8))
+            MDIIcon(name: "mdi:github", size: 26)
+                .foregroundStyle(.white.opacity(0.85))
             Text(title)
                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)

@@ -59,7 +59,11 @@ enum TabSelectionModelBuilder {
                 availableWidgets: WidgetTabResolver.sources(from: availableWidgets)
             )
             .map { descriptor in
-                TabModel(label: descriptor.title, icon: descriptor.icon, view: descriptor.view)
+                TabModel(
+                    label: descriptor.title,
+                    icon: descriptor.view == .widget(id: "github") ? "mdi:github" : descriptor.icon,
+                    view: descriptor.view
+                )
             }
 
         tabs.append(contentsOf: widgetTabs)

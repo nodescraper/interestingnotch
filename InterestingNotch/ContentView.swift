@@ -1486,9 +1486,8 @@ struct ContentView: View {
             ZStack {
                 Circle().stroke(Color.white.opacity(0.16), lineWidth: 2)
                 SpinningArc(color: .orange, lineWidth: 2.5)
-                Image(systemName: "chevron.left.forwardslash.chevron.right")
-                    .font(.system(size: 6.5, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.85))
+                MDIIcon(name: "mdi:github", size: compactTimerBadgeSize * 0.55)
+                    .foregroundStyle(.white.opacity(0.9))
             }
             .frame(width: compactTimerBadgeSize, height: compactTimerBadgeSize)
             .overlay(alignment: .topTrailing) {

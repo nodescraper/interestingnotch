@@ -15,7 +15,14 @@ struct TabButton: View {
     
     var body: some View {
         Button(action: onClick) {
-            Image(systemName: icon)
+            Group {
+                // "mdi:…" icons come from the bundled Material Design Icons (e.g. the GitHub logo).
+                if icon.hasPrefix("mdi:") {
+                    MDIIcon(name: icon, size: 17)
+                } else {
+                    Image(systemName: icon)
+                }
+            }
                 .padding(.horizontal, 11)
                 .contentShape(Capsule())
         }
