@@ -9,7 +9,7 @@ import Foundation
 
 enum WidgetLibrary {
     static var bundledManifests: [WidgetManifest] {
-        [calendarManifest, colorPickerManifest, timerManifest, sportsManifest, clipboardHistoryManifest, voiceRecorderManifest, fileConverterManifest, systemMonitorManifest, openCodeLimitsManifest, openChamberStatusManifest]
+        [calendarManifest, colorPickerManifest, timerManifest, sportsManifest, clipboardHistoryManifest, voiceRecorderManifest, fileConverterManifest, systemMonitorManifest, openCodeLimitsManifest, openChamberStatusManifest, bambuddyManifest, homeAssistantManifest, githubManifest]
     }
 
     static func seedBundledManifestsIfNeeded(
@@ -232,6 +232,75 @@ enum WidgetLibrary {
                 onTap: nil,
                 permissions: nil,
                 interactive: .init(type: .openChamberStatus)
+            )
+        }
+
+        private static var githubManifest: WidgetManifest {
+            WidgetManifest(
+                schema: 1,
+                kind: .interactive,
+                id: "github",
+                name: "GitHub",
+                author: "NodeScraper",
+                source: nil,
+                extract: nil,
+                render: .init(
+                    template: .iconLabel,
+                    slots: [
+                        "icon": .string("chevron.left.forwardslash.chevron.right"),
+                        "label": .string("GitHub"),
+                        "color": .string("accent"),
+                    ]
+                ),
+                onTap: nil,
+                permissions: nil,
+                interactive: .init(type: .github)
+            )
+        }
+
+        private static var homeAssistantManifest: WidgetManifest {
+            WidgetManifest(
+                schema: 1,
+                kind: .interactive,
+                id: "home-assistant",
+                name: "Home Assistant",
+                author: "NodeScraper",
+                source: nil,
+                extract: nil,
+                render: .init(
+                    template: .iconLabel,
+                    slots: [
+                        "icon": .string("house.fill"),
+                        "label": .string("Smart home"),
+                        "color": .string("accent"),
+                    ]
+                ),
+                onTap: nil,
+                permissions: nil,
+                interactive: .init(type: .homeAssistant)
+            )
+        }
+
+        private static var bambuddyManifest: WidgetManifest {
+            WidgetManifest(
+                schema: 1,
+                kind: .interactive,
+                id: "bambuddy",
+                name: "Bambuddy",
+                author: "NodeScraper",
+                source: nil,
+                extract: nil,
+                render: .init(
+                    template: .iconLabel,
+                    slots: [
+                        "icon": .string("cube.fill"),
+                        "label": .string("3D printers"),
+                        "color": .string("accent"),
+                    ]
+                ),
+                onTap: nil,
+                permissions: nil,
+                interactive: .init(type: .bambuddy)
             )
         }
 

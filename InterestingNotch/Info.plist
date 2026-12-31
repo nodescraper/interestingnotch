@@ -17,6 +17,12 @@
 	<false/>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>InterestingNotch analyzes audio from your music app to draw a real-time waveform in the notch. Audio is processed locally and never leaves your Mac.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>InterestingNotch uses your approximate location to show the local weather in the notch.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>InterestingNotch uses your approximate location to show the local weather in the notch.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>InterestingNotch connects to your Bambuddy server on the local network to show your 3D printers' status.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>InterestingNotch uses your microphone to record voice notes directly from the notch.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>

@@ -18,6 +18,9 @@ enum WidgetTabPageKind: Equatable {
     case systemMonitor
     case openCodeLimits
     case openChamberStatus
+    case bambuddy
+    case homeAssistant
+    case github
     case placeholder
 }
 
@@ -53,6 +56,12 @@ enum WidgetTabPageResolver {
                 return .openCodeLimits
             case .openChamberStatus:
                 return .openChamberStatus
+            case .bambuddy:
+                return .bambuddy
+            case .homeAssistant:
+                return .homeAssistant
+            case .github:
+                return .github
             case .none:
                 break
             }
@@ -124,6 +133,12 @@ struct WidgetTabPageView: View {
                     OpenCodeLimitsWidgetPageView(widget: widget)
                 case .openChamberStatus:
                     OpenChamberStatusWidgetPageView(widget: widget)
+                case .bambuddy:
+                    BambuddyWidgetPageView(widget: widget)
+                case .homeAssistant:
+                    HomeAssistantWidgetPageView(widget: widget)
+                case .github:
+                    GitHubWidgetPageView(widget: widget)
                 case .placeholder:
                     content(for: widget)
                 }
@@ -186,8 +201,6 @@ struct WidgetTabPageView: View {
                     .padding(22)
                 }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 22)
     }
 
     private var unavailableState: some View {
@@ -210,8 +223,6 @@ struct WidgetTabPageView: View {
                 }
                 .padding(28)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 22)
     }
 
     private func statusText(for status: WidgetStatus) -> String {

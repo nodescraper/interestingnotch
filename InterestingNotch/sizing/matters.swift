@@ -14,7 +14,10 @@ let batterySneakSize: CGSize = .init(width: 160, height: 1)
 
 let shadowPadding: CGFloat = 90
 let openNotchSize: CGSize = .init(width: 640, height: 190)
-let windowSize: CGSize = .init(width: openNotchSize.width, height: openNotchSize.height + shadowPadding)
+/// Extra transparent room below the panel so tall pages (like the calendar)
+/// still leave space for the floating glass tab pill.
+let tabPillSpace: CGFloat = 130
+let windowSize: CGSize = .init(width: openNotchSize.width, height: openNotchSize.height + shadowPadding + tabPillSpace)
 let cornerRadiusInsets: (opened: (top: CGFloat, bottom: CGFloat), closed: (top: CGFloat, bottom: CGFloat)) = (opened: (top: 19, bottom: 24), closed: (top: 6, bottom: 14))
 
 // Horizontal gap between closed-state live-activity content (album art / waveform)

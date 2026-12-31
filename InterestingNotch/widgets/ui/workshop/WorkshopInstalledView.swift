@@ -32,10 +32,7 @@ struct WorkshopInstalledView: View {
                 }
             } else {
                 ForEach(pinnedWidgets, id: \.id) { widget in
-                    WorkshopInstalledSettingsRegistry.settingsSection(
-                        for: widget,
-                        pinnedWidgetIDs: $pinnedWidgetIDs
-                    )
+                    WorkshopInstalledSettingsRegistry.settingsSection(for: widget)
                 }
             }
         }
@@ -46,39 +43,31 @@ struct WorkshopInstalledView: View {
 
 enum WorkshopInstalledSettingsRegistry {
     @ViewBuilder
-    static func settingsSection(
-        for widget: Widget,
-        pinnedWidgetIDs: Binding<[String]>
-    ) -> some View {
+    static func settingsSection(for widget: Widget) -> some View {
         switch widget.id {
         case "color-picker":
-            ColorPickerInstalledSettingsSection(widget: widget, pinnedWidgetIDs: pinnedWidgetIDs)
+            ColorPickerInstalledSettingsSection(widget: widget)
         case "clipboard-history":
-            ClipboardHistoryInstalledSettingsSection(widget: widget, pinnedWidgetIDs: pinnedWidgetIDs)
+            ClipboardHistoryInstalledSettingsSection(widget: widget)
         default:
-            GenericInstalledSettingsSection(widget: widget, pinnedWidgetIDs: pinnedWidgetIDs)
+            GenericInstalledSettingsSection(widget: widget)
         }
     }
 }
 
 private struct ColorPickerInstalledSettingsSection: View {
     let widget: Widget
-    @Binding var pinnedWidgetIDs: [String]
 
     var body: some View {
         Section {
-            LabeledContent("Pick color shortcut") {
+            LabeledContent("Pick a color") {
                 KeyboardShortcuts.Recorder(for: .colorPickerPickColor)
                     .frame(minWidth: 130)
             }
-
-            Button("Unpin", role: .destructive) {
-                pinnedWidgetIDs = WidgetPinStore.unpin(widget.id, in: pinnedWidgetIDs)
-            }
         } header: {
-            Text(widget.manifest.name)
+            Text("Keyboard shortcut")
         } footer: {
-            Text("Use the shortcut to open the system eyedropper and store the picked color in this widget’s recent history.")
+            Text("Opens the eyedropper from anywhere and saves the color to the widget’s recent colors.")
                 .foregroundStyle(.secondary)
                 .font(.caption)
         }
@@ -88,37 +77,36 @@ private struct ColorPickerInstalledSettingsSection: View {
 private struct ClipboardHistoryInstalledSettingsSection: View {
     @ObservedObject private var engine = WidgetEngine.shared
     let widget: Widget
-    @Binding var pinnedWidgetIDs: [String]
     @Default(.clipboardHistoryMaxItems) private var maxHistoryItems
 
     var body: some View {
         Section {
-            LabeledContent("Open clipboard shortcut") {
+            LabeledContent("Open clipboard history") {
                 KeyboardShortcuts.Recorder(for: .clipboardHistoryPanel)
                     .frame(minWidth: 130)
             }
+        } header: {
+            Text("Keyboard shortcut")
+        }
 
+        Section {
             Stepper(value: $maxHistoryItems, in: 1...ClipboardHistoryStore.maximumLimit) {
-                LabeledContent("Max history items") {
+                LabeledContent("Items to keep") {
                     Text("\(maxHistoryItems)")
                         .monospacedDigit()
                 }
             }
 
-            Button("Clear saved history", role: .destructive) {
+            Button("Clear history", role: .destructive) {
                 if let model = engine.widgets.first(where: { $0.id == widget.id })?.interactiveRuntime as? ClipboardHistoryWidgetModel {
                     model.clearHistory()
                 }
                 Defaults[.clipboardHistoryStoreData] = nil
             }
-
-            Button("Unpin", role: .destructive) {
-                pinnedWidgetIDs = WidgetPinStore.unpin(widget.id, in: pinnedWidgetIDs)
-            }
         } header: {
-            Text(widget.manifest.name)
+            Text("History")
         } footer: {
-            Text("Use the shortcut to jump straight to the clipboard widget. Pinned clips stay in history until you clear or unpin them. Max history is capped at 100 items.")
+            Text("Keeps up to 100 items. Pinned clips stay until you clear the history or unpin them.")
                 .foregroundStyle(.secondary)
                 .font(.caption)
         }
@@ -146,20 +134,13 @@ private struct ClipboardHistoryInstalledSettingsSection: View {
 
 private struct GenericInstalledSettingsSection: View {
     let widget: Widget
-    @Binding var pinnedWidgetIDs: [String]
 
     var body: some View {
         Section {
-            Text("This widget does not expose installed options yet.")
+            Text("This widget has no options.")
                 .foregroundStyle(.secondary)
-
-            Button("Unpin", role: .destructive) {
-                pinnedWidgetIDs = WidgetPinStore.unpin(widget.id, in: pinnedWidgetIDs)
-            }
-        } header: {
-            Text(widget.manifest.name)
         } footer: {
-            Text("Widget-specific settings will appear here as more widgets declare them.")
+            Text("To remove it from the notch, use the Tabs page.")
                 .foregroundStyle(.secondary)
                 .font(.caption)
         }

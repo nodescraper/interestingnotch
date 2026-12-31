@@ -40,19 +40,22 @@ struct FileConverterWidgetPageView: View {
             // Dashed border only in the idle (drop) state. Once a file is
             // loaded / converting / done, drop the border entirely.
             if isIdle {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: NotchMetrics.cardRadius - 6, style: .continuous)
                     .stroke(
                         model.isDropTargeted
                             ? accent.opacity(0.9)
-                            : Color.white.opacity(0.1),
-                        style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [10])
+                            : Color.white.opacity(0.14),
+                        style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [8])
                     )
+                    .padding(6)
                     .transition(.opacity)
             }
 
             stageContent
-                .padding()
+                .padding(NotchMetrics.cardPadding)
         }
+        // The whole converter sits on one frosted card.
+        .widgetCardBackground()
         .transaction { transaction in
             transaction.animation = FileConverterWidgetModel.stageSpring
         }

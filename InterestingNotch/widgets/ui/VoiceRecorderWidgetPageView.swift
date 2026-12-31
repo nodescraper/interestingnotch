@@ -71,9 +71,6 @@ struct VoiceRecorderWidgetPageView: View {
                     .lineLimit(1)
             }
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Voice Recorder")

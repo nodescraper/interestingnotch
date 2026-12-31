@@ -150,6 +150,9 @@ struct WidgetManifest: Codable, Identifiable, Hashable, Sendable {
             case fileConverter = "file-converter"
             case openCodeLimits = "opencode-limits"
             case openChamberStatus = "openchamber-status"
+            case bambuddy
+            case homeAssistant = "home-assistant"
+            case github
         }
     }
 }

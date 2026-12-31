@@ -189,7 +189,7 @@ struct SportsSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = SportsSettingsModel()
     @State private var path: [SportsSettingsRoute] = []
-    @Default(.pinnedWidgetIDs) private var pinnedWidgetIDs
+    var headerInfo: SettingsPageInfo? = nil
     @Default(.sportsShowLiveInClosedNotch) private var showLiveInClosedNotch
     @Default(.sportsMaximumMatches) private var sportsMaximumMatches
 
@@ -226,18 +226,19 @@ struct SportsSettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             Form {
+                if let headerInfo {
+                    SettingsHeaderSection(info: headerInfo)
+                }
+
                 Section {
-                    Button(WidgetPinStore.isPinned("sports", in: pinnedWidgetIDs) ? "Unpin Sports widget" : "Pin Sports widget") {
-                        pinnedWidgetIDs = WidgetPinStore.toggle("sports", in: pinnedWidgetIDs)
-                    }
                     Toggle("Show live games in the closed notch", isOn: $showLiveInClosedNotch)
-                    Picker("Maximum matches in the notch", selection: $sportsMaximumMatches) {
+                    Picker("Matches to show", selection: $sportsMaximumMatches) {
                         ForEach(2...7, id: \.self) { count in
                             Text("\(count)").tag(count)
                         }
                     }
                 } header: {
-                    Text("Sports Widget")
+                    Text("Display")
                 }
 
                 if !model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -264,10 +265,13 @@ struct SportsSettingsView: View {
             }
             .searchable(text: $model.query, placement: .toolbar, prompt: "Search leagues and teams")
             .overlay { if model.isLoading { ProgressView().tint(.effectiveAccent) } }
-            .navigationTitle("Leagues")
+            .navigationTitle(headerInfo?.title ?? "Leagues")
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                // Only needed when shown as a sheet, not inside Settings.
+                if headerInfo == nil {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
             .navigationDestination(for: SportsSettingsRoute.self) { route in

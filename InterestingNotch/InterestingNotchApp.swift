@@ -35,9 +35,9 @@ struct DynamicNotchApp: App {
 
     var body: some Scene {
         MenuBarExtra("InterestingNotch", systemImage: "sparkle", isInserted: $showMenuBarIcon) {
-            Button("Workshop") {
+            Button("Tabs & Widgets…") {
                 DispatchQueue.main.async {
-                    WorkshopWindowController.shared.showWindow()
+                    SettingsWindowController.shared.showWindow(page: .tabs)
                 }
             }
             Button("Settings") {
@@ -305,10 +305,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             window.disableSkyLight()
         }
 
-        window.contentView = NSHostingView(
+        let hostingView = NSHostingView(
             rootView: ContentView()
                 .environmentObject(viewModel)
         )
+        // The window has a fixed size, so the hosting view doesn't need to
+        // report its content size. With the default options SwiftUI measures
+        // the whole view tree on every frame of any animation (spinners,
+        // progress rings), which kept the CPU busy.
+        hostingView.sizingOptions = []
+        window.contentView = hostingView
+        TabSwipeMonitor.shared.start()
+        WeatherManager.shared.setEnabled(UserDefaults.standard.bool(forKey: "weatherEnabled"))
 
         window.orderFrontRegardless()
         NotchSpaceManager.shared.notchSpace.windows.insert(window)

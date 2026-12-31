@@ -10,21 +10,21 @@ import Defaults
 import SwiftUI
 
 struct OpenChamberStatusSettingsView: View {
-    @Default(.pinnedWidgetIDs) private var pinnedWidgetIDs
+    var headerInfo: SettingsPageInfo? = nil
     @Default(.openChamberStatusShowInClosedNotch) private var showInClosedNotch
 
-    private static let widgetID = "openchamber-status"
+    static let widgetID = "openchamber-status"
 
     var body: some View {
         Form {
+            if let headerInfo {
+                SettingsHeaderSection(info: headerInfo)
+            }
+
             Section {
-                let isPinned = WidgetPinStore.isPinned(Self.widgetID, in: pinnedWidgetIDs)
-                Button(isPinned ? "Unpin OpenChamber widget" : "Pin OpenChamber widget") {
-                    pinnedWidgetIDs = WidgetPinStore.toggle(Self.widgetID, in: pinnedWidgetIDs)
-                }
                 Toggle("Show status in the closed notch", isOn: $showInClosedNotch)
             } header: {
-                Text("OpenChamber Widget")
+                Text("Display")
             } footer: {
                 Text("Shows when an agent needs a decision, is running a tool or thinking, or has errored. "
                     + "The closed notch only shows those states, not idle.")
@@ -39,5 +39,6 @@ struct OpenChamberStatusSettingsView: View {
                 Text("The hook writes to ~/Library/Application Support/InterestingNotch/openchamber-status/.")
             }
         }
+        .navigationTitle(headerInfo?.title ?? "OpenChamber")
     }
 }

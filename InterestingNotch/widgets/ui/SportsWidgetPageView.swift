@@ -104,9 +104,6 @@ struct SportsWidgetPageView: View {
                 footerMeta(for: game)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .buttonStyle(.plain)
         .accessibilityElement(children: .contain)
@@ -399,7 +396,6 @@ struct SportsWidgetPageView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .contentShape(Rectangle())
         .onTapGesture { openGamePage(game) }
@@ -416,7 +412,6 @@ struct SportsWidgetPageView: View {
                 upcomingSetPlayerRow(game.away)
             }
         }
-        .padding(.horizontal, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
         .onTapGesture { openGamePage(game) }

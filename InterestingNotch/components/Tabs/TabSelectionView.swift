@@ -24,7 +24,25 @@ enum TabSelectionModelBuilder {
         ]
     }
 
+    /// Shelf and pinned widgets, in the user's saved tab order.
     static func secondaryTabs(
+        interestingShelf: Bool,
+        pinnedWidgetIDs: [String],
+        availableWidgets: [Widget],
+        tabOrder: [String] = Defaults[.tabOrder]
+    ) -> [TabModel] {
+        TabOrdering.apply(
+            defaultOrderSecondaryTabs(
+                interestingShelf: interestingShelf,
+                pinnedWidgetIDs: pinnedWidgetIDs,
+                availableWidgets: availableWidgets
+            ),
+            order: tabOrder,
+            id: \.id
+        )
+    }
+
+    private static func defaultOrderSecondaryTabs(
         interestingShelf: Bool,
         pinnedWidgetIDs: [String],
         availableWidgets: [Widget]
@@ -61,6 +79,22 @@ enum TabSelectionModelBuilder {
     }
 }
 
+enum TabOrdering {
+    /// Sorts `items` by their position in `order`. Items not in `order` keep
+    /// their original relative order and go after the ordered ones.
+    static func apply<T>(_ items: [T], order: [String], id: (T) -> String) -> [T] {
+        guard !order.isEmpty else { return items }
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return items.enumerated()
+            .sorted { lhs, rhs in
+                let l = rank[id(lhs.element)] ?? (order.count + lhs.offset)
+                let r = rank[id(rhs.element)] ?? (order.count + rhs.offset)
+                return l < r
+            }
+            .map(\.element)
+    }
+}
+
 private enum WidgetTabStripItem: Identifiable {
     case tab(TabModel)
     case previousPage
@@ -83,8 +117,15 @@ struct TabSelectionView: View {
     @ObservedObject var widgetEngine = WidgetEngine.shared
     @Default(.pinnedWidgetIDs) var pinnedWidgetIDs
     @Default(.interestingShelf) var interestingShelf
+    @Default(.tabOrder) var tabOrder
     @State private var widgetPageIndex = 0
     @Namespace var animation
+    /// Used inside the Liquid Glass tab pill: lighter selection bubble.
+    var glassStyle = false
+
+    private var selectionFill: Color {
+        glassStyle ? Color.white.opacity(0.18) : Color(nsColor: .secondarySystemFill)
+    }
 
     /// Home is always present; keep up to four additional tabs visible before paging.
     private let maxWidgetTabsBeforePaging = 4
@@ -97,7 +138,8 @@ struct TabSelectionView: View {
         TabSelectionModelBuilder.secondaryTabs(
             interestingShelf: interestingShelf,
             pinnedWidgetIDs: pinnedWidgetIDs,
-            availableWidgets: widgetEngine.widgets
+            availableWidgets: widgetEngine.widgets,
+            tabOrder: tabOrder
         )
     }
 
@@ -128,7 +170,8 @@ struct TabSelectionView: View {
 
     private var visibleWidgetItems: [WidgetTabStripItem] {
         guard !secondaryTabs.isEmpty else { return [] }
-        guard secondaryTabs.count > maxWidgetTabsBeforePaging else {
+        // The glass pill floats outside the notch and has room for every tab.
+        guard !glassStyle, secondaryTabs.count > maxWidgetTabsBeforePaging else {
             return secondaryTabs.map(WidgetTabStripItem.tab)
         }
 
@@ -173,11 +216,11 @@ struct TabSelectionView: View {
                     .background {
                         if model.view == coordinator.currentView {
                             Capsule()
-                                .fill(coordinator.currentView == model.view ? Color(nsColor: .secondarySystemFill) : Color.clear)
+                                .fill(coordinator.currentView == model.view ? selectionFill : Color.clear)
                                 .matchedGeometryEffect(id: "capsule", in: animation)
                         } else {
                             Capsule()
-                                .fill(coordinator.currentView == model.view ? Color(nsColor: .secondarySystemFill) : Color.clear)
+                                .fill(coordinator.currentView == model.view ? selectionFill : Color.clear)
                                 .matchedGeometryEffect(id: "capsule", in: animation)
                                 .hidden()
                         }
@@ -227,4 +270,68 @@ struct TabSelectionView: View {
 
 #Preview {
     InterestingHeader().environmentObject(InterestingViewModel())
+}
+
+// MARK: - Three-finger swipe between tabs
+
+/// Switches notch tabs with a horizontal three-finger trackpad swipe while the
+/// pointer is over the open notch. Needs Trackpad → "Swipe between pages" set
+/// to three fingers, so macOS delivers the swipe to apps (AppKit `.swipe`
+/// events) instead of switching desktops.
+@MainActor
+final class TabSwipeMonitor {
+    static let shared = TabSwipeMonitor()
+    private var monitor: Any?
+    private var globalMonitor: Any?
+
+    func start() {
+        guard monitor == nil else { return }
+        // Swipes delivered to the notch window itself.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .swipe) { event in
+            guard event.window is InterestingNotchSkyLightWindow, TabSwipeMonitor.handle(event) else { return event }
+            return nil
+        }
+        // The notch window never becomes key, so macOS may hand the swipe to
+        // the app in front instead; catch it there when the pointer is over
+        // the open notch.
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .swipe) { event in
+            MainActor.assumeIsolated {
+                guard TabSwipeMonitor.pointerIsOverOpenNotch else { return }
+                _ = TabSwipeMonitor.handle(event)
+            }
+        }
+    }
+
+    private static var pointerIsOverOpenNotch: Bool {
+        let point = NSEvent.mouseLocation
+        return NSApp.windows.contains { window in
+            guard let notch = window as? InterestingNotchSkyLightWindow, notch.isVisible,
+                  notch.frame.contains(point)
+            else { return false }
+            return true
+        }
+    }
+
+    /// Returns true when the swipe switched (or tried to switch) tabs.
+    private static func handle(_ event: NSEvent) -> Bool {
+        guard abs(event.deltaX) > abs(event.deltaY), event.deltaX != 0 else { return false }
+        // Fingers moving right (deltaX > 0) go back, like Safari.
+        step(event.deltaX > 0 ? -1 : 1)
+        return true
+    }
+
+    private static func step(_ offset: Int) {
+        let coordinator = InterestingViewCoordinator.shared
+        let tabs = TabSelectionModelBuilder.primaryTabs() + TabSelectionModelBuilder.secondaryTabs(
+            interestingShelf: Defaults[.interestingShelf],
+            pinnedWidgetIDs: Defaults[.pinnedWidgetIDs],
+            availableWidgets: WidgetEngine.shared.widgets
+        )
+        guard let index = tabs.firstIndex(where: { $0.view == coordinator.currentView }) else { return }
+        let target = index + offset
+        guard tabs.indices.contains(target) else { return }
+        withAnimation(.smooth(duration: 0.35)) {
+            coordinator.currentView = tabs[target].view
+        }
+    }
 }

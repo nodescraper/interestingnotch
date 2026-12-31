@@ -9,35 +9,41 @@ import Defaults
 import SwiftUI
 
 struct Charge: View {
+    @Default(.showBatteryIndicator) private var showBatteryIndicator
+
     var body: some View {
         Form {
+            SettingsHeaderSection(info: SettingsPage.battery.info)
+
             Section {
                 Defaults.Toggle(key: .showBatteryIndicator) {
-                    Text("Show battery indicator")
+                    Text("Show battery")
                 }
-                Defaults.Toggle(key: .showPowerStatusNotifications) {
-                    Text("Show power status notifications")
+                if showBatteryIndicator {
+                    Defaults.Toggle(key: .showBatteryPercentage) {
+                        Text("Show percentage")
+                    }
+                    Defaults.Toggle(key: .showPowerStatusIcons) {
+                        Text("Show charging icons")
+                    }
                 }
             } header: {
-                Text("General")
+                Text("Notch header")
             }
+
             Section {
-                Defaults.Toggle(key: .showBatteryPercentage) {
-                    Text("Show battery percentage")
-                }
-                Defaults.Toggle(key: .showPowerStatusIcons) {
-                    Text("Show power status icons")
+                Defaults.Toggle(key: .showPowerStatusNotifications) {
+                    Text("Alert when charging starts or stops")
                 }
             } header: {
-                Text("Battery Information")
+                Text("Alerts")
             }
         }
+        .navigationTitle(SettingsPage.battery.info.title)
         .onAppear {
             Task { @MainActor in
                 await XPCHelperClient.shared.isAccessibilityAuthorized()
             }
         }
-        .accentColor(.effectiveAccent)
-        .navigationTitle("Battery")
     }
 }

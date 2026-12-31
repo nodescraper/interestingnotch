@@ -18,102 +18,108 @@ struct CalendarSettings: View {
 
     var body: some View {
         Form {
-            Defaults.Toggle(key: .showCalendar) {
-                Text("Show calendar")
-            }
-            Defaults.Toggle(key: .hideCompletedReminders) {
-                Text("Hide completed reminders")
-            }
-            Defaults.Toggle(key: .hideAllDayEvents) {
-                Text("Hide all-day events")
-            }
-            Defaults.Toggle(key: .autoScrollToNextEvent) {
-                Text("Auto-scroll to next event")
-            }
-            Defaults.Toggle(key: .showFullEventTitles) {
-                Text("Always show full event titles")
-            }
-            Section(header: Text("Calendars")) {
-                if calendarManager.calendarAuthorizationStatus != .fullAccess {
-                    Text("Calendar access is denied. Please enable it in System Settings.")
-                        .foregroundColor(.red)
-                        .multilineTextAlignment(.center)
-                        .padding()
-                    Button("Open Calendar Settings") {
-                        Task {
+            SettingsHeaderSection(info: SettingsPage.calendar.info, isOn: $showCalendar)
+
+            if showCalendar {
+                Section {
+                    Defaults.Toggle(key: .autoScrollToNextEvent) {
+                        Text("Scroll to the next event")
+                    }
+                    Defaults.Toggle(key: .showFullEventTitles) {
+                        Text("Show full event titles")
+                    }
+                    Defaults.Toggle(key: .hideAllDayEvents) {
+                        Text("Hide all-day events")
+                    }
+                    Defaults.Toggle(key: .hideCompletedReminders) {
+                        Text("Hide completed reminders")
+                    }
+                } header: {
+                    Text("Display")
+                }
+
+                Section {
+                    if calendarManager.calendarAuthorizationStatus != .fullAccess {
+                        accessRow(
+                            text: "InterestingNotch can't read your calendars.",
+                            button: "Allow access…"
+                        ) {
                             let granted = await SystemPermissionManager.shared.requestCalendarAccess()
                             if !granted {
                                 SystemPermissionManager.shared.openSettings(.calendars)
                             }
                             await calendarManager.checkCalendarAuthorization()
                         }
-                    }
-                } else {
-                    List {
+                    } else {
                         ForEach(calendarManager.eventCalendars, id: \.id) { calendar in
-                            Toggle(
-                                isOn: Binding(
-                                    get: { calendarManager.getCalendarSelected(calendar) },
-                                    set: { isSelected in
-                                        Task {
-                                            await calendarManager.setCalendarSelected(
-                                                calendar, isSelected: isSelected)
-                                        }
-                                    }
-                                )
-                            ) {
-                                Text(calendar.title)
-                            }
-                            .accentColor(lighterColor(from: calendar.color))
-                            .disabled(!showCalendar)
+                            selectionToggle(for: calendar)
                         }
                     }
+                } header: {
+                    Text("Calendars")
                 }
-            }
-            Section(header: Text("Reminders")) {
-                if calendarManager.reminderAuthorizationStatus != .fullAccess {
-                    Text("Reminder access is denied. Please enable it in System Settings.")
-                        .foregroundColor(.red)
-                        .multilineTextAlignment(.center)
-                        .padding()
-                    Button("Open Reminder Settings") {
-                        Task {
+
+                Section {
+                    if calendarManager.reminderAuthorizationStatus != .fullAccess {
+                        accessRow(
+                            text: "InterestingNotch can't read your reminders.",
+                            button: "Allow access…"
+                        ) {
                             let granted = await SystemPermissionManager.shared.requestRemindersAccess()
                             if !granted {
                                 SystemPermissionManager.shared.openSettings(.reminders)
                             }
                             await calendarManager.checkReminderAuthorization()
                         }
-                    }
-                } else {
-                    List {
-                        ForEach(calendarManager.reminderLists, id: \.id) { calendar in
-                            Toggle(
-                                isOn: Binding(
-                                    get: { calendarManager.getCalendarSelected(calendar) },
-                                    set: { isSelected in
-                                        Task {
-                                            await calendarManager.setCalendarSelected(
-                                                calendar, isSelected: isSelected)
-                                        }
-                                    }
-                                )
-                            ) {
-                                Text(calendar.title)
-                            }
-                            .accentColor(lighterColor(from: calendar.color))
-                            .disabled(!showCalendar)
+                    } else {
+                        ForEach(calendarManager.reminderLists, id: \.id) { list in
+                            selectionToggle(for: list)
                         }
                     }
+                } header: {
+                    Text("Reminder lists")
                 }
+            } else {
+                SettingsOffNote(text: "Turn on Calendar to show events and reminders on the Home tab.")
             }
         }
-        .accentColor(.effectiveAccent)
-        .navigationTitle("Calendar")
+        .navigationTitle(SettingsPage.calendar.info.title)
         .onAppear {
             Task {
                 await calendarManager.checkCalendarAuthorization()
                 await calendarManager.checkReminderAuthorization()
+            }
+        }
+    }
+
+    private func selectionToggle(for calendar: CalendarModel) -> some View {
+        Toggle(
+            isOn: Binding(
+                get: { calendarManager.getCalendarSelected(calendar) },
+                set: { isSelected in
+                    Task {
+                        await calendarManager.setCalendarSelected(calendar, isSelected: isSelected)
+                    }
+                }
+            )
+        ) {
+            Label {
+                Text(calendar.title)
+            } icon: {
+                Circle()
+                    .fill(Color(nsColor: calendar.color))
+                    .frame(width: 10, height: 10)
+            }
+        }
+    }
+
+    private func accessRow(text: String, button: String, action: @escaping () async -> Void) -> some View {
+        HStack {
+            Label(text, systemImage: "lock.fill")
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button(button) {
+                Task { await action() }
             }
         }
     }

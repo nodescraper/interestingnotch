@@ -16,7 +16,7 @@ class SettingsWindowController: NSWindowController {
     
     private init() {
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 700, height: 600),
+            contentRect: NSRect(x: 0, y: 0, width: 820, height: 600),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -66,7 +66,12 @@ class SettingsWindowController: NSWindowController {
         window.delegate = self
     }
     
-    func showWindow() {
+    /// Shows the window, optionally jumping to `page` (e.g. `.tabs`).
+    func showWindow(page: SettingsPage? = nil) {
+        if let page {
+            SettingsNavigation.shared.page = page
+        }
+
         // Set app to regular mode first
         NSApp.setActivationPolicy(.regular)
         

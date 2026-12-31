@@ -20,7 +20,7 @@ struct CalendarWidgetPageView: View {
     private let accent = Color.effectiveAccent
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(alignment: .top, spacing: NotchMetrics.gap) {
             // Left: compact month grid.
             VStack(alignment: .leading, spacing: 8) {
                 header
@@ -28,13 +28,14 @@ struct CalendarWidgetPageView: View {
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .widgetCard()
 
             // Right: events, then reminders.
+            // No card around the agenda: each event is its own frosted bubble.
             agenda
+                .padding(.top, NotchMetrics.cardPadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -270,7 +271,7 @@ struct CalendarWidgetPageView: View {
         }
         .padding(.vertical, 7)
         .padding(.horizontal, 10)
-        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .widgetCardBackground(radius: 12)
     }
 
     /// Opens the event in Calendar.app or the reminder in Reminders.app using

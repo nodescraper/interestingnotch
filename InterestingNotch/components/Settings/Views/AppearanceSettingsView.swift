@@ -9,8 +9,6 @@ import Defaults
 import SwiftUI
 
 struct Appearance: View {
-    @ObservedObject var coordinator = InterestingViewCoordinator.shared
-    @Default(.sliderColor) var sliderColor
     @Default(.useCustomAccentColor) private var useCustomAccentColor
     @Default(.customAccentColorData) private var customAccentColorData
 
@@ -19,72 +17,35 @@ struct Appearance: View {
     @State private var customAccentColor: Color = .accentColor
     @State private var selectedPresetColor: PresetAccentColor?
 
-    private var realtimeAudioWaveformSupported: Bool {
-        if #available(macOS 14.2, *) {
-            return true
-        }
-        return false
-    }
-
     var body: some View {
         Form {
-            accentColorSection
+            SettingsHeaderSection(info: SettingsPage.appearance.info)
 
             Section {
-                Toggle("Always show tabs", isOn: $coordinator.alwaysShowTabs)
-                Defaults.Toggle(key: .settingsIconInNotch) {
-                    Text("Show settings icon in notch")
+                Defaults.Toggle(key: .liquidGlassNotch) {
+                    Text("Liquid Glass")
                 }
-
-            } header: {
-                Text("General")
-            }
-
-            Section {
-                Defaults.Toggle(key: .coloredSpectrogram) {
-                    Text("Colored spectrogram")
+                .disabled(!LiquidGlass.isSupported)
+                Defaults.Toggle(key: .enableShadow) {
+                    Text("Shadow")
                 }
-                Defaults.Toggle(key: .realtimeAudioWaveform) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Real-time audio waveform")
-                        Group {
-                            if realtimeAudioWaveformSupported {
-                                Text("Uses Accelerate FFT on the playing app's audio. Requires audio capture permission and uses slightly more CPU.")
-                            } else {
-                                Text("Requires macOS 14.2 or later. Update macOS to enable real-time audio waveform.")
-                            }
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
+                Defaults.Toggle(key: .cornerRadiusScaling) {
+                    Text("Round the corners of the closed notch")
                 }
-                .disabled(!realtimeAudioWaveformSupported)
-                Defaults.Toggle(key: .playerColorTinting) {
-                    Text("Player tinting")
-                }
-                Defaults.Toggle(key: .lightingEffect) {
-                    Text("Enable blur effect behind album art")
-                }
-                Picker("Slider color", selection: $sliderColor) {
-                    ForEach(SliderColorEnum.allCases, id: \.self) { option in
-                        Text(option.localizedString)
-                    }
-                }
-            } header: {
-                Text("Media")
-            }
-            Section {
                 Defaults.Toggle(key: .showNotHumanFace) {
-                    Text("Show cool face animation while inactive")
+                    Text("Show a face when idle")
                 }
             } header: {
-                HStack {
-                    Text("Additional features")
-                }
+                Text("Notch")
+            } footer: {
+                Text(LiquidGlass.isSupported
+                     ? "Liquid Glass shows the open notch as glass, with the tabs in a floating bar below it."
+                     : "Liquid Glass requires macOS 26 or later.")
             }
+
+            accentColorSection
         }
-        .accentColor(.effectiveAccent)
-        .navigationTitle("Appearance")
+        .navigationTitle(SettingsPage.appearance.info.title)
         .onAppear {
             initializeAccentColorState()
         }
@@ -103,8 +64,8 @@ struct Appearance: View {
                     HStack(spacing: 12) {
                         AccentCircleButton(isSelected: true, color: .accentColor, isSystemDefault: true) {}
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Using System Accent")
-                            Text("Your macOS system accent color")
+                            Text("System accent color")
+                            Text("Follows the accent color in System Settings.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -112,7 +73,7 @@ struct Appearance: View {
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Color Presets")
+                        Text("Presets")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
 
@@ -135,8 +96,8 @@ struct Appearance: View {
 
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Pick a Color")
-                                Text("Choose any color")
+                                Text("Custom color")
+                                Text("Choose any color.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -168,10 +129,6 @@ struct Appearance: View {
             .padding(.vertical, 4)
         } header: {
             Text("Accent color")
-        } footer: {
-            Text("Choose between your system accent color or customize it with your own selection.")
-                .foregroundStyle(.secondary)
-                .font(.caption)
         }
     }
 
@@ -249,3 +206,4 @@ struct AccentCircleButton: View {
         .help(isSystemDefault ? "Use your macOS system accent color" : "")
     }
 }
+

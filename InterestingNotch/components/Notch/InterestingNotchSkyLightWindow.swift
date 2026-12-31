@@ -50,7 +50,7 @@ class InterestingNotchSkyLightWindow: NSPanel {
         configureWindow()
         setupObservers()
     }
-    
+
     private func configureWindow() {
         isFloatingPanel = true
         isOpaque = false
@@ -146,6 +146,44 @@ class InterestingNotchSkyLightWindow: NSPanel {
         }
     }
     
-    override var canBecomeKey: Bool { false }
+    /// Only while a notch text field is in use (see NotchKeyboard).
+    override var canBecomeKey: Bool { NotchKeyboard.isTyping }
     override var canBecomeMain: Bool { false }
+
+    /// Liquid Glass renders frosted in windows without an active appearance,
+    /// and this panel never becomes key. Overriding this private NSWindow
+    /// method (via its Objective-C selector) makes the glass render clear
+    /// without changing focus behavior. `.environment(\.appearsActive, true)`
+    /// alone has no effect. Private API: not for a Mac App Store build.
+    @objc(_hasActiveAppearanceIgnoringKeyFocus)
+    func interestingHasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
+}
+
+/// Lets the notch take the keyboard for a text field, then hands it back.
+/// The panel is non-activating, so the app in front stays in front; it gets
+/// key status back when typing ends.
+@MainActor
+enum NotchKeyboard {
+    private(set) static var isTyping = false
+    private static weak var previousApp: NSRunningApplication?
+
+    static func begin() {
+        guard !isTyping else { return }
+        isTyping = true
+        let front = NSWorkspace.shared.frontmostApplication
+        previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
+        let mouse = NSEvent.mouseLocation
+        let window = NSApp.windows
+            .compactMap { $0 as? InterestingNotchSkyLightWindow }
+            .first { $0.isVisible && $0.frame.contains(mouse) }
+        window?.makeKey()
+    }
+
+    static func end() {
+        guard isTyping else { return }
+        isTyping = false
+        NSApp.keyWindow?.resignKey()
+        previousApp?.activate()
+        previousApp = nil
+    }
 }

@@ -16,46 +16,46 @@ struct MirrorSettings: View {
     @ObservedObject private var webcamManager = WebcamManager.shared
 
     var body: some View {
+        let hasCamera = checkVideoInput()
         Form {
-            Section {
-                Defaults.Toggle(key: .showMirror) {
-                    Text("Enable interesting mirror")
-                }
-                .disabled(!checkVideoInput())
+            SettingsHeaderSection(
+                info: SettingsPage.mirror.info,
+                isOn: $showMirror,
+                isSwitchDisabled: !hasCamera
+            )
 
-                Defaults.Toggle(key: .isMirrored) {
-                    Text("Mirror video")
-                }
-                .disabled(!showMirror || !checkVideoInput())
-
-                Picker("Mirror camera", selection: Binding(
-                    get: { webcamManager.selectedCameraID },
-                    set: { webcamManager.setSelectedCamera(id: $0) }
-                )) {
-                    Text("Automatic")
-                        .tag(nil as String?)
-                    ForEach(webcamManager.availableCameras, id: \.uniqueID) { camera in
-                        Text(camera.localizedName)
-                            .tag(Optional(camera.uniqueID))
+            if !hasCamera {
+                SettingsOffNote(text: "No camera found. Connect a camera to use Mirror.")
+            } else if showMirror {
+                Section {
+                    Picker("Camera", selection: Binding(
+                        get: { webcamManager.selectedCameraID },
+                        set: { webcamManager.setSelectedCamera(id: $0) }
+                    )) {
+                        Text("Automatic")
+                            .tag(nil as String?)
+                        ForEach(webcamManager.availableCameras, id: \.uniqueID) { camera in
+                            Text(camera.localizedName)
+                                .tag(Optional(camera.uniqueID))
+                        }
                     }
+                    Picker("Shape", selection: $mirrorShape) {
+                        Text("Circle")
+                            .tag(MirrorShapeEnum.circle)
+                        Text("Rounded square")
+                            .tag(MirrorShapeEnum.rectangle)
+                    }
+                    Defaults.Toggle(key: .isMirrored) {
+                        Text("Flip horizontally")
+                    }
+                } header: {
+                    Text("Camera")
                 }
-                .disabled(!showMirror || !checkVideoInput())
-
-                Picker("Mirror shape", selection: $mirrorShape) {
-                    Text("Circle")
-                        .tag(MirrorShapeEnum.circle)
-                    Text("Square")
-                        .tag(MirrorShapeEnum.rectangle)
-                }
-                .disabled(!showMirror || !checkVideoInput())
-            } header: {
-                Text("Mirror")
+            } else {
+                SettingsOffNote(text: "Turn on Mirror to add a camera button to the notch header.")
             }
         }
-        .formStyle(.grouped)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding()
-        .navigationTitle("Mirror")
+        .navigationTitle(SettingsPage.mirror.info.title)
         .onAppear {
             webcamManager.checkCameraAvailability()
         }

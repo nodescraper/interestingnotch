@@ -28,7 +28,7 @@ struct NotchHomeView: View {
     }
 
     private var mainContent: some View {
-        HStack(alignment: .top, spacing: (shouldShowCamera && shouldShowInlineCalendar) ? 10 : 15) {
+        HStack(alignment: .top, spacing: NotchMetrics.gap) {
             MediaPlayerWidget(
                 albumArtNamespace: albumArtNamespace,
                 horizontalMediaGestureFeedback: horizontalMediaGestureFeedback,
@@ -37,7 +37,10 @@ struct NotchHomeView: View {
 
             if shouldShowInlineCalendar {
                 CalendarView()
+                    .padding(NotchMetrics.cardPadding / 2)
                     .frame(width: shouldShowCamera ? 170 : 215)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .widgetCardBackground()
                     .onHover { isHovering in
                         vm.isHoveringCalendar = isHovering
                     }

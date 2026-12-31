@@ -10,24 +10,28 @@ import Defaults
 import SwiftUI
 
 struct OpenCodeLimitsSettingsView: View {
-    @Default(.pinnedWidgetIDs) private var pinnedWidgetIDs
+    var headerInfo: SettingsPageInfo? = nil
     @Default(.openCodeLimitsShowInClosedNotch) private var showInClosedNotch
     @Default(.openCodeLimitsRefreshInterval) private var refreshInterval
     @Default(.openCodeLimitsShowWeekly) private var showWeekly
     @Default(.openCodeLimitsShowMonthly) private var showMonthly
 
-    private static let widgetID = "opencode-go-usage"
+    static let widgetID = "opencode-go-usage"
 
     var body: some View {
         Form {
+            if let headerInfo {
+                SettingsHeaderSection(info: headerInfo)
+            }
+
             Section {
-                let isPinned = WidgetPinStore.isPinned(Self.widgetID, in: pinnedWidgetIDs)
-                Button(isPinned ? "Unpin OpenCode Go widget" : "Pin OpenCode Go widget") {
-                    pinnedWidgetIDs = WidgetPinStore.toggle(Self.widgetID, in: pinnedWidgetIDs)
-                }
                 Toggle("Show usage in the closed notch", isOn: $showInClosedNotch)
+                Toggle("Show weekly usage", isOn: $showWeekly)
+                Toggle("Show monthly usage", isOn: $showMonthly)
             } header: {
-                Text("OpenCode Go Widget")
+                Text("Display")
+            } footer: {
+                Text("The rolling 5-hour window is always shown.")
             }
 
             Section {
@@ -37,15 +41,13 @@ struct OpenCodeLimitsSettingsView: View {
                     Text("2 minutes").tag(120)
                     Text("5 minutes").tag(300)
                 }
-                Toggle("Show weekly usage", isOn: $showWeekly)
-                Toggle("Show monthly usage", isOn: $showMonthly)
             } header: {
-                Text("Options")
+                Text("Updates")
             } footer: {
-                Text("Usage comes from your OpenCode Go subscription via the opencode-go API key "
-                    + "stored in ~/.local/share/opencode/auth.json.")
-                Text("The rolling 5-hour window is always shown.")
+                Text("Usage comes from your OpenCode Go subscription, using the opencode-go API key "
+                    + "in ~/.local/share/opencode/auth.json.")
             }
         }
+        .navigationTitle(headerInfo?.title ?? "OpenCode Go")
     }
 }

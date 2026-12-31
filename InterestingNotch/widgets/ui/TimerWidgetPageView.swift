@@ -85,9 +85,6 @@ struct TimerWidgetPageView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .buttonStyle(.plain)
         .animation(.spring(response: 0.4, dampingFraction: 0.82), value: showsTimerControls)

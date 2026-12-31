@@ -11,6 +11,7 @@
 
 import Darwin
 import Defaults
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -38,6 +39,26 @@ struct OpenChamberSessionStatus: Codable, Equatable, Identifiable, Sendable {
     /// OpenCode provider and model of the latest step, e.g. "claude-agent" / "opus".
     let provider: String?
     let model: String?
+    /// What the running tool works on: a file name, command or query.
+    let toolDetail: String?
+    /// Model steps in the current run.
+    let steps: Int?
+    /// The agent's latest message, clipped by the hook.
+    let message: String?
+    /// Tokens in the latest step's context, and the model's context window.
+    let contextTokens: Double?
+    let contextLimit: Double?
+    /// Session folder and its name, e.g. "bubbleland".
+    let directory: String?
+    let project: String?
+
+    var isActive: Bool { state != .idle }
+
+    /// Context use from 0 to 1, when both numbers are known.
+    var contextFraction: Double? {
+        guard let used = contextTokens, let limit = contextLimit, limit > 0 else { return nil }
+        return min(1, max(0, used / limit))
+    }
 
     var headline: OpenChamberStatusSnapshot.Headline {
         switch state {
@@ -129,6 +150,8 @@ private struct OpenChamberStatusFile: Codable {
     let pid: Int32
     let heartbeat: Double
     let sessions: [OpenChamberSessionStatus]
+    /// Version 2 hooks pick up replies from the notch.
+    let canReply: Bool?
 }
 
 struct OpenChamberStatusSnapshot: Equatable, Sendable {
@@ -149,6 +172,14 @@ struct OpenChamberStatusSnapshot: Equatable, Sendable {
     let connectedProcesses: Int
     /// Logo of the most recently updated session, so "Done" keeps its provider.
     var recentLogoAssetName: String? = nil
+    /// Top-level sessions from the last half hour: active ones first (most
+    /// urgent first), then the most recently finished.
+    var sessions: [OpenChamberSessionStatus] = []
+    /// Session IDs whose OpenCode process accepts replies from the notch.
+    var replyableSessionIDs: Set<String> = []
+    /// A session finished in the last few seconds (the closed notch only
+    /// flashes "finished" briefly). Part of the snapshot so it flips on its own.
+    var finishedRecently = false
 
     static let offline = OpenChamberStatusSnapshot(headline: .offline, activeSessions: [], connectedProcesses: 0)
 
@@ -229,11 +260,21 @@ actor OpenChamberStatusReader {
     /// The sandboxed app cannot use `NSHomeDirectory()` to reach the real home folder,
     /// so resolve it from the password database. Read-only access is granted by the
     /// home-relative-path entitlement in InterestingNotch.entitlements.
-    private nonisolated var statusDirectory: URL {
+    private static var supportDirectory: URL {
         let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) }
             ?? NSHomeDirectory()
         return URL(fileURLWithPath: home)
-            .appendingPathComponent("Library/Application Support/InterestingNotch/openchamber-status", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/InterestingNotch", isDirectory: true)
+    }
+
+    private nonisolated var statusDirectory: URL {
+        Self.supportDirectory.appendingPathComponent("openchamber-status", isDirectory: true)
+    }
+
+    /// Reply requests for the hook. Writable through the read-write
+    /// home-relative-path entitlement for this one folder.
+    static var replyDirectory: URL {
+        supportDirectory.appendingPathComponent("openchamber-replies", isDirectory: true)
     }
 
     func read(now: Double = Date().timeIntervalSince1970 * 1000) -> OpenChamberStatusSnapshot {
@@ -243,6 +284,7 @@ actor OpenChamberStatusReader {
         }
 
         var sessions: [OpenChamberSessionStatus] = []
+        var replyable: Set<String> = []
         var connected = 0
 
         for file in files where file.pathExtension == "json" {
@@ -253,6 +295,7 @@ actor OpenChamberStatusReader {
 
             connected += 1
             sessions.append(contentsOf: decoded.sessions)
+            if decoded.canReply == true { replyable.formUnion(decoded.sessions.map(\.id)) }
         }
 
         guard connected > 0 else { return .offline }
@@ -282,7 +325,15 @@ actor OpenChamberStatusReader {
             connectedProcesses: connected,
             recentLogoAssetName: sessions
                 .sorted { $0.updatedAt > $1.updatedAt }
-                .lazy.compactMap(\.logoAssetName).first
+                .lazy.compactMap(\.logoAssetName).first,
+            sessions: sessions
+                .filter { $0.parentID == nil }
+                .sorted {
+                    let (a, b) = (Self.rank($0.state), Self.rank($1.state))
+                    return a != b ? a > b : $0.updatedAt > $1.updatedAt
+                },
+            replyableSessionIDs: replyable,
+            finishedRecently: sessions.contains { ($0.finishedAt.map { now - $0 < 8_000 }) ?? false }
         )
     }
 
@@ -322,7 +373,44 @@ final class OpenChamberStatusWidgetModel: ObservableObject, InteractiveWidgetRun
 
     /// Whether the closed notch should show the status right now.
     var showsInClosedNotch: Bool {
-        Defaults[.openChamberStatusShowInClosedNotch] && snapshot.headline.isAttentionWorthy
+        guard Defaults[.openChamberStatusShowInClosedNotch], snapshot.headline.isAttentionWorthy else { return false }
+        // "Finished" is only a brief flash in the closed notch; the tab keeps it longer.
+        guard snapshot.headline == .finished else { return true }
+        return snapshot.finishedRecently
+    }
+
+    // MARK: Actions
+
+    /// Hands a reply to the OpenCode hook, which sends it into the session.
+    /// Returns false when the request file couldn't be written.
+    @discardableResult
+    func sendReply(_ text: String, to sessionID: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let request: [String: Any] = [
+            "sessionID": sessionID,
+            "text": trimmed,
+            "createdAt": Date().timeIntervalSince1970 * 1000,
+        ]
+        do {
+            let dir = OpenChamberStatusReader.replyDirectory
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let data = try JSONSerialization.data(withJSONObject: request)
+            let name = "\(Int(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString)"
+            // Write under a non-.json name, then rename, so the hook never reads half a file.
+            let tmp = dir.appendingPathComponent("\(name).tmp")
+            try data.write(to: tmp)
+            try FileManager.default.moveItem(at: tmp, to: dir.appendingPathComponent("\(name).json"))
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Brings OpenChamber to the front.
+    func openOpenChamber() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "dev.openchamber.desktop") else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
     private func startPollingLoop() {

@@ -16,65 +16,61 @@ struct BluetoothDevicesSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle("Bluetooth connection notifications", isOn: $notificationsEnabled)
-            } header: {
-                Text("Bluetooth Devices")
-            } footer: {
-                Text("InterestingNotch listens for Bluetooth connection changes and does not poll in the background.")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-            }
+            SettingsHeaderSection(info: SettingsPage.bluetooth.info, isOn: $notificationsEnabled)
 
-            Section {
-                if monitor.devices.isEmpty {
-                    ContentUnavailableView(
-                        "No Paired Devices",
-                        systemImage: "antenna.radiowaves.left.and.right.slash",
-                        description: Text("Pair a device in System Settings, then refresh this list.")
-                    )
-                } else {
-                    ForEach(monitor.devices) { device in
-                        deviceRow(device)
+            if notificationsEnabled {
+                Section {
+                    if monitor.devices.isEmpty {
+                        Text("No paired devices. Pair a device in System Settings, then refresh.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(monitor.devices) { device in
+                            deviceRow(device)
+                        }
                     }
-                }
-
-                Button("Refresh Devices") {
-                    monitor.refreshDevices()
-                }
-            } header: {
-                Text("Notify For")
-            } footer: {
-                Text("Select the paired devices whose connection changes should appear in the notch.")
-                    .foregroundStyle(.secondary)
-                    .font(.caption)
-            }
-
-            Section {
-                Toggle("Connected", isOn: $showConnected)
-                Toggle("Disconnected", isOn: $showDisconnected)
-                Stepper(value: $duration, in: 1...15, step: 1) {
-                    LabeledContent("Popup time") {
-                        Text("\(Int(duration)) seconds")
-                            .monospacedDigit()
+                } header: {
+                    HStack {
+                        Text("Devices")
+                        Spacer()
+                        Button("Refresh") {
+                            monitor.refreshDevices()
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.caption)
                     }
+                } footer: {
+                    Text("Choose the devices that show an alert in the notch.")
                 }
-            } header: {
-                Text("Notifications")
+
+                Section {
+                    Toggle("When a device connects", isOn: $showConnected)
+                    Toggle("When a device disconnects", isOn: $showDisconnected)
+                    Stepper(value: $duration, in: 1...15, step: 1) {
+                        LabeledContent("Show for") {
+                            Text("\(Int(duration)) s")
+                                .monospacedDigit()
+                        }
+                    }
+                } header: {
+                    Text("Alerts")
+                } footer: {
+                    Text("InterestingNotch is told about connection changes by macOS; it doesn't scan in the background.")
+                }
+            } else {
+                SettingsOffNote(text: "Turn on to see an alert when a Bluetooth device connects or disconnects.")
             }
         }
-        .accentColor(.effectiveAccent)
-        .navigationTitle("Bluetooth Devices")
+        .navigationTitle(SettingsPage.bluetooth.info.title)
         .onAppear {
             monitor.refreshDevices()
             syncMonitoring()
         }
-            .onChange(of: notificationsEnabled) { _, _ in
-                syncMonitoring()
-            }
-            .onChange(of: selectedAddresses) { _, _ in
-                monitor.refreshDevices()
-            }
+        .onChange(of: notificationsEnabled) { _, _ in
+            syncMonitoring()
+        }
+        .onChange(of: selectedAddresses) { _, _ in
+            monitor.refreshDevices()
+        }
     }
 
     private func deviceRow(_ device: BluetoothDeviceSnapshot) -> some View {
@@ -94,10 +90,10 @@ struct BluetoothDevicesSettingsView: View {
             }
 
             Menu {
-                Button("Preview Connected") {
+                Button("Preview connected alert") {
                     monitor.preview(device: device, connected: true)
                 }
-                Button("Preview Disconnected") {
+                Button("Preview disconnected alert") {
                     monitor.preview(device: device, connected: false)
                 }
             } label: {

@@ -210,6 +210,11 @@ class InterestingViewModel: NSObject, ObservableObject {
             return
         }
 
+        // Do not close while the user types a reply in the notch
+        if NotchKeyboard.isTyping {
+            return
+        }
+
         // Do not close while a share picker or sharing service is active
         if SharingStateManager.shared.preventNotchClose {
             return

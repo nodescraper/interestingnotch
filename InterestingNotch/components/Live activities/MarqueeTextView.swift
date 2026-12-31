@@ -29,12 +29,15 @@ struct MarqueeText: View {
     let color: Color
     let delayDuration: Double
     let frameWidth: CGFloat
+    /// Where short text (that doesn't need scrolling) sits.
+    var alignment: HorizontalAlignment = .leading
     
     @State private var animate = false
     @State private var textSize: CGSize = .zero
     @State private var offset: CGFloat = 0
     
-    init(_ text: String, font: Font = .body, nsFont: NSFont.TextStyle = .body, color: Color = .primary, delayDuration: Double = 3.0, frameWidth: CGFloat) {
+    init(_ text: String, font: Font = .body, nsFont: NSFont.TextStyle = .body, color: Color = .primary, delayDuration: Double = 3.0, frameWidth: CGFloat, alignment: HorizontalAlignment = .leading) {
+        self.alignment = alignment
         self.text = text
         self.font = font
         self.nsFont = nsFont
@@ -45,6 +48,12 @@ struct MarqueeText: View {
     
     private var needsScrolling: Bool {
         textSize.width > frameWidth
+    }
+
+    /// Shifts text that fits into the middle when centered.
+    private var centerOffset: CGFloat {
+        guard alignment == .center, !needsScrolling, textSize.width > 0 else { return 0 }
+        return (frameWidth - textSize.width) / 2
     }
     
     var body: some View {
@@ -59,7 +68,7 @@ struct MarqueeText: View {
                 .font(font)
                 .foregroundColor(color)
                 .fixedSize(horizontal: true, vertical: false)
-                .offset(x: self.animate ? offset : 0)
+                .offset(x: self.animate ? offset : centerOffset)
                 .animation(
                     self.animate ?
                         .linear(duration: Double(textSize.width / 30))

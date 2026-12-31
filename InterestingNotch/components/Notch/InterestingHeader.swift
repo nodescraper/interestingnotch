@@ -15,9 +15,11 @@ struct InterestingHeader: View {
     @ObservedObject var caffeineManager = CaffeineManager.shared
     @StateObject var tvm = ShelfStateViewModel.shared
     @AppStorage("caffeineEnabled") private var caffeineEnabled = true
+    @AppStorage("weatherEnabled") private var weatherEnabled = false
     @Default(.pinnedWidgetIDs) private var pinnedWidgetIDs
     @Default(.showPinButton) private var showPinButton
     @Default(.pinNotchOpen) private var pinNotchOpen
+    @Default(.liquidGlassNotch) private var liquidGlassNotch
     @State private var headerSwipeTriggered = false
     @State private var lastHeaderSwipeDate: Date = .distantPast
     @State private var haptics = false
@@ -39,10 +41,23 @@ struct InterestingHeader: View {
     var body: some View {
         HStack(spacing: 0) {
             HStack {
-                if shouldShowTabs {
+                // With Liquid Glass the tabs float in a pill below the notch.
+                if shouldShowTabs && !(liquidGlassNotch && LiquidGlass.isSupported) {
                     TabSelectionView()
-                } else if vm.notchState == .open {
-                    EmptyView()
+                }
+                // Weather and the mirror sit top left.
+                if vm.notchState == .open {
+                    HStack(spacing: 4) {
+                        if weatherEnabled {
+                            WeatherHeaderView()
+                        }
+                        if Defaults[.showMirror] {
+                            headerIconButton(systemName: "web.camera") {
+                                vm.toggleCameraPreview()
+                            }
+                        }
+                    }
+                    .font(.system(.headline, design: .rounded))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -70,19 +85,6 @@ struct InterestingHeader: View {
                         )
                             .transition(.scale(scale: 0.8).combined(with: .opacity))
                     } else {
-                        if Defaults[.showMirror] {
-                            headerIconButton(systemName: "web.camera") {
-                                vm.toggleCameraPreview()
-                            }
-                        }
-                        if caffeineEnabled {
-                            caffeineButton
-                        }
-                        headerIconButton(systemName: "square.grid.2x2") {
-                            DispatchQueue.main.async {
-                                WorkshopWindowController.shared.showWindow()
-                            }
-                        }
                         if showPinButton {
                             headerIconButton(
                                 systemName: pinNotchOpen ? "pin.fill" : "pin",
@@ -97,6 +99,9 @@ struct InterestingHeader: View {
                                     SettingsWindowController.shared.showWindow()
                                 }
                             }
+                        }
+                        if caffeineEnabled {
+                            caffeineButton
                         }
                         if Defaults[.showBatteryIndicator] {
                             InterestingBatteryView(

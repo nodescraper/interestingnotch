@@ -149,6 +149,12 @@ private enum WidgetRuntimeResolver {
             return OpenCodeLimitsWidgetModel(widgetID: manifest.id)
         case .openChamberStatus:
             return OpenChamberStatusWidgetModel(widgetID: manifest.id)
+        case .bambuddy:
+            return BambuddyWidgetModel(widgetID: manifest.id)
+        case .homeAssistant:
+            return HomeAssistantWidgetModel(widgetID: manifest.id)
+        case .github:
+            return GitHubWidgetModel(widgetID: manifest.id)
         }
     }
 

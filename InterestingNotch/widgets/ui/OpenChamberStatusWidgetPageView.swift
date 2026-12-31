@@ -7,6 +7,7 @@
 //  breathing "needs you" glyph and a one-shot "done" check.
 //
 
+import AppKit
 import SwiftUI
 
 // MARK: - Shared pieces
@@ -104,31 +105,32 @@ struct OpenChamberStateGlyph: View {
     }
 }
 
-/// Three dots in a travelling wave inside a soft bubble, like a typing indicator.
+/// Three dots in a travelling wave, like a typing indicator. Uses looping
+/// animations (render-only) instead of a per-frame timeline, so the notch
+/// isn't re-laid out every frame.
 struct OpenChamberThinkingDots: View {
     let color: Color
+    @State private var up = false
 
     var body: some View {
-        TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            GeometryReader { geo in
-                let width = geo.size.width
-                let dot = width * 0.22
-                ZStack {
-                    HStack(spacing: dot * 0.55) {
-                        ForEach(0..<3, id: \.self) { index in
-                            let wave = max(0, sin(t * 2 * .pi * 1.2 - Double(index) * 0.95))
-                            Circle()
-                                .fill(color)
-                                .frame(width: dot, height: dot)
-                                .offset(y: -CGFloat(wave) * dot * 0.45)
-                                .opacity(0.45 + 0.55 * wave)
-                        }
-                    }
+        GeometryReader { geo in
+            let dot = geo.size.width * 0.22
+            HStack(spacing: dot * 0.55) {
+                ForEach(0..<3, id: \.self) { index in
+                    Circle()
+                        .fill(color)
+                        .frame(width: dot, height: dot)
+                        .offset(y: up ? -dot * 0.45 : 0)
+                        .opacity(up ? 1 : 0.45)
+                        .animation(
+                            .easeInOut(duration: 0.42).repeatForever(autoreverses: true).delay(Double(index) * 0.14),
+                            value: up
+                        )
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
+        .onAppear { up = true }
     }
 }
 
@@ -138,25 +140,38 @@ struct OpenChamberToolSpinner: View {
     let color: Color
 
     var body: some View {
-        TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            GeometryReader { geo in
-                let side = min(geo.size.width, geo.size.height)
-                let line = max(1.5, side * 0.09)
-                ZStack {
-                    Circle().stroke(color.opacity(0.18), lineWidth: line)
-                    Circle()
-                        .trim(from: 0, to: 0.3)
-                        .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                        .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 1.1) / 1.1 * 360))
-                    Image(systemName: symbol)
-                        .font(.system(size: side * 0.42, weight: .semibold))
-                        .foregroundStyle(color)
-                }
-                .frame(width: side, height: side)
-                .frame(width: geo.size.width, height: geo.size.height)
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            let line = max(1.5, side * 0.09)
+            ZStack {
+                Circle().stroke(color.opacity(0.18), lineWidth: line)
+                SpinningArc(color: color, lineWidth: line, length: 0.3, period: 1.1)
+                Image(systemName: symbol)
+                    .font(.system(size: side * 0.42, weight: .semibold))
+                    .foregroundStyle(color)
             }
+            .frame(width: side, height: side)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
+    }
+}
+
+/// An arc spinning forever. The rotation is a looping animation, which
+/// SwiftUI renders without rebuilding or re-laying out any views.
+struct SpinningArc: View {
+    let color: Color
+    let lineWidth: CGFloat
+    var length: CGFloat = 0.3
+    var period: Double = 1.1
+    @State private var spinning = false
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: length)
+            .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+            .rotationEffect(.degrees(spinning ? 360 : 0))
+            .animation(.linear(duration: period).repeatForever(autoreverses: false), value: spinning)
+            .onAppear { spinning = true }
     }
 }
 
@@ -164,18 +179,17 @@ struct OpenChamberToolSpinner: View {
 struct OpenChamberBreathingSymbol: View {
     let symbol: String
     let color: Color
+    @State private var breathing = false
 
     var body: some View {
-        TimelineView(.animation) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let breath = (sin(t * 2 * .pi / 1.6) + 1) / 2
-            Image(systemName: symbol)
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(color)
-                .scaleEffect(0.86 + 0.14 * breath)
-                .opacity(0.6 + 0.4 * breath)
-        }
+        Image(systemName: symbol)
+            .resizable()
+            .scaledToFit()
+            .foregroundStyle(color)
+            .scaleEffect(breathing ? 1 : 0.86)
+            .opacity(breathing ? 1 : 0.6)
+            .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: breathing)
+            .onAppear { breathing = true }
     }
 }
 
@@ -239,8 +253,19 @@ struct OpenChamberCompactReadout: View {
 
 // MARK: - Page
 
+/// Agent cards: one session in detail, or a list to pick from when several
+/// sessions reported in the last half hour.
 struct OpenChamberStatusWidgetPageView: View {
     @ObservedObject var widget: Widget
+
+    @State private var selectedID: String?
+    @State private var isReplying = false
+    @State private var replyText = ""
+    @State private var sentSessionID: String?
+    @State private var showUsage = false
+    @FocusState private var replyFocused: Bool
+
+    private static let zoom: AnyTransition = .scale(scale: 0.94, anchor: .center).combined(with: .opacity)
 
     private var model: OpenChamberStatusWidgetModel? {
         widget.interactiveRuntime as? OpenChamberStatusWidgetModel
@@ -250,120 +275,390 @@ struct OpenChamberStatusWidgetPageView: View {
         model?.snapshot ?? .offline
     }
 
+    /// The session shown in detail: the picked one, or the only one.
+    private var detailSession: OpenChamberSessionStatus? {
+        if let selectedID, let match = snapshot.sessions.first(where: { $0.id == selectedID }) { return match }
+        return snapshot.sessions.count == 1 ? snapshot.sessions.first : nil
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if snapshot.activeSessions.isEmpty {
+        Group {
+            // Same zoom as switching tabs, so the tab appears like every other.
+            if showUsage {
+                OpenChamberUsageView { showUsage = false }
+                    .transition(Self.zoom)
+            } else if snapshot.sessions.isEmpty {
                 emptyState
+                    .transition(Self.zoom)
+            } else if let session = detailSession {
+                detail(session)
+                    .transition(Self.zoom)
             } else {
-                sessionList
+                list
+                    .transition(Self.zoom)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 16)
-        .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: snapshot)
+        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: snapshot)
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: selectedID)
+        .animation(.spring(response: 0.3, dampingFraction: 0.86), value: isReplying)
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: showUsage)
+        .onDisappear { endReply() }
     }
 
-    // MARK: Header
+    // MARK: List
 
-    private var header: some View {
-        let headline = snapshot.headline
-        return HStack(spacing: 12) {
-            OpenChamberProviderMark(assetName: snapshot.leadLogoAssetName, headline: headline, size: 26)
-                .frame(width: 44, height: 44)
-                .background(Color.white.opacity(0.07), in: Circle())
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(headline.label)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
+    private var list: some View {
+        VStack(alignment: .leading, spacing: NotchMetrics.gap) {
+            HStack(spacing: 6) {
+                Text("Agents")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .contentTransition(.opacity)
-                subtitle
+                Text("\(snapshot.activeCount) working · \(snapshot.sessions.count) total")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.45))
+                Spacer()
+                usageButton
+                openButton
             }
-
-            Spacer(minLength: 8)
-
-            OpenChamberStateGlyph(headline: headline, size: 22)
-                .opacity(headline.isAttentionWorthy ? 1 : 0)
-        }
-    }
-
-    @ViewBuilder
-    private var subtitle: some View {
-        if let since = snapshot.runningSince {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                subtitleText("\(agentText) · \(OpenChamberFormatting.elapsed(since: since, now: context.date))")
-            }
-        } else {
-            subtitleText(snapshot.isOnline ? agentText : "Start OpenCode to see agent status")
-        }
-    }
-
-    private func subtitleText(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 10.5, weight: .medium, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(.white.opacity(0.45))
-            .lineLimit(1)
-    }
-
-    private var agentText: String {
-        switch snapshot.activeCount {
-        case 0: "No agents running"
-        case 1: "1 agent"
-        default: "\(snapshot.activeCount) agents"
-        }
-    }
-
-    // MARK: Sessions
-
-    private var sessionList: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(snapshot.activeSessions.prefix(3)) { session in
-                sessionRow(session)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-    }
-
-    private func sessionRow(_ session: OpenChamberSessionStatus) -> some View {
-        let headline = session.headline
-        return HStack(spacing: 10) {
-            OpenChamberProviderMark(assetName: session.logoAssetName, headline: headline, size: 14)
-
-            Text(session.title ?? "Untitled session")
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.88))
-                .lineLimit(1)
-
-            Spacer(minLength: 8)
-
-            OpenChamberStateGlyph(headline: headline, size: 13)
-
-            if let since = session.runningSince {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(OpenChamberFormatting.elapsed(since: since, now: context.date))
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.white.opacity(0.5))
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: NotchMetrics.gap / 2) {
+                    ForEach(snapshot.sessions) { session in
+                        Button { selectedID = session.id } label: { row(session) }
+                            .buttonStyle(.plain)
+                    }
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
+    private func row(_ session: OpenChamberSessionStatus) -> some View {
+        HStack(spacing: 10) {
+            OpenChamberAgentAvatar(session: session, size: 26)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(session.title ?? "Untitled session")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.92))
+                    .lineLimit(1)
+                Text(session.project ?? session.model ?? "OpenCode")
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            OpenChamberStatusLine(session: session, compact: true)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white.opacity(0.3))
+        }
+        .padding(.horizontal, NotchMetrics.cardPadding)
+        .padding(.vertical, 6)
+        .widgetCardBackground(radius: 12)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Detail
+
+    private func detail(_ session: OpenChamberSessionStatus) -> some View {
+        VStack(alignment: .leading, spacing: NotchMetrics.gap) {
+            detailHeader(session)
+            card(session)
+        }
+    }
+
+    private func detailHeader(_ session: OpenChamberSessionStatus) -> some View {
+        HStack(spacing: 6) {
+            if snapshot.sessions.count > 1 {
+                Button {
+                    endReply()
+                    selectedID = nil
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .frame(width: 22, height: 22)
+                        .background(Color.white.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("All agents")
+            }
+            Text(session.project ?? "OpenCode")
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            if let title = session.title {
+                Text(title)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if let fraction = session.contextFraction {
+                OpenChamberContextPill(fraction: fraction)
+            }
+            usageButton
+        }
+    }
+
+    private func card(_ session: OpenChamberSessionStatus) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                OpenChamberAgentAvatar(session: session, size: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    OpenChamberStatusLine(session: session, compact: false)
+                    if let tool = session.tool {
+                        Label {
+                            Text([tool, session.toolDetail].compactMap { $0 }.joined(separator: " · "))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        } icon: {
+                            Image(systemName: OpenChamberToolSymbol.symbol(for: tool))
+                        }
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.6))
+                    }
+                    if let message = session.message {
+                        Text(message)
+                            .font(.system(size: 11.5, weight: .regular, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.78))
+                            .lineLimit(3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            // Long messages fade out instead of ending on "…".
+                            .mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .black.opacity(0.25), location: 1)], startPoint: .top, endPoint: .bottom))
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 0)
+            actions(session)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .widgetCard()
+    }
+
+    @ViewBuilder
+    private func actions(_ session: OpenChamberSessionStatus) -> some View {
+        let canReply = snapshot.replyableSessionIDs.contains(session.id)
+        if isReplying && canReply {
+            HStack(spacing: 8) {
+                TextField("Reply to \(session.project ?? "the agent")…", text: $replyText)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white)
+                    .focused($replyFocused)
+                    .onSubmit { send(to: session) }
+                    .onExitCommand { endReply() }
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(Color.white.opacity(0.1), in: Capsule())
+                Button { send(to: session) } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 28, height: 28)
+                        .background(Color.white.opacity(replyText.isEmpty ? 0.35 : 1), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(replyText.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button { endReply() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
+                .help("Cancel (Esc)")
+            }
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        } else {
+            HStack(spacing: 8) {
+                if canReply {
+                    pillButton(sentSessionID == session.id ? "Sent" : "Reply",
+                               symbol: sentSessionID == session.id ? "checkmark" : "arrowshape.turn.up.left.fill") {
+                        beginReply()
+                    }
+                }
+                Spacer()
+                openButton
+            }
+        }
+    }
+
+    /// Opens the Usage subpage (subscription left per provider).
+    private var usageButton: some View {
+        pillButton("Usage", symbol: "gauge.with.dots.needle.50percent") {
+            endReply()
+            showUsage = true
+        }
+        .help("Subscription usage")
+    }
+
+    private var openButton: some View {
+        pillButton("Open", symbol: "arrow.up.right") { model?.openOpenChamber() }
+            .help("Open OpenChamber")
+    }
+
+    private func pillButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title)
+                Image(systemName: symbol).font(.system(size: 9.5, weight: .bold))
+            }
+            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+            .foregroundStyle(.white.opacity(0.9))
+            .padding(.horizontal, 11)
+            .frame(height: 26)
+            .background(Color.white.opacity(0.1), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Reply
+
+    private func beginReply() {
+        sentSessionID = nil
+        isReplying = true
+        NotchKeyboard.begin()
+        DispatchQueue.main.async { replyFocused = true }
+    }
+
+    private func endReply() {
+        guard isReplying else { return }
+        isReplying = false
+        replyFocused = false
+        replyText = ""
+        NotchKeyboard.end()
+    }
+
+    private func send(to session: OpenChamberSessionStatus) {
+        guard model?.sendReply(replyText, to: session.id) == true else { return }
+        endReply()
+        sentSessionID = session.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            if sentSessionID == session.id { sentSessionID = nil }
+        }
+    }
+
+    // MARK: Empty
+
     private var emptyState: some View {
-        VStack(spacing: 6) {
-            OpenChamberStateGlyph(headline: snapshot.headline, size: 18)
-            Text(snapshot.isOnline ? "All quiet" : "No OpenCode session has reported yet")
+        VStack(spacing: 8) {
+            OpenChamberStateGlyph(headline: snapshot.headline, size: 20)
+            Text(snapshot.isOnline ? "No agent activity in the last 30 minutes" : "Start OpenChamber to see your agents")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.5))
+            if snapshot.isOnline {
+                HStack(spacing: 6) {
+                    usageButton
+                    openButton
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Card pieces
+
+/// "Working · Step 3 · 1:24" in the state color, or "Done 4 min ago".
+struct OpenChamberStatusLine: View {
+    let session: OpenChamberSessionStatus
+    let compact: Bool
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            Text(text(now: context.date))
+                .font(.system(size: compact ? 11 : 12.5, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .contentTransition(.numericText())
+        }
+    }
+
+    private var color: Color {
+        switch session.state {
+        case .idle: session.finishedAt == nil ? .white.opacity(0.45) : .green
+        case .thinking, .tool: Color(red: 1.0, green: 0.62, blue: 0.26)
+        default: session.headline.color
+        }
+    }
+
+    private func text(now: Date) -> String {
+        switch session.state {
+        case .idle:
+            guard let finished = session.finishedAt else { return "Idle" }
+            let minutes = Int(now.timeIntervalSince1970 - finished / 1000) / 60
+            return minutes < 1 ? "Done just now" : "Done \(minutes) min ago"
+        case .waiting: return "Needs you"
+        case .error: return "Error"
+        case .thinking, .tool:
+            var parts = ["Working"]
+            if !compact, let steps = session.steps, steps > 0 { parts.append("Step \(steps)") }
+            if let since = session.runningSince { parts.append(OpenChamberFormatting.elapsed(since: since, now: now)) }
+            return parts.joined(separator: " · ")
+        }
+    }
+}
+
+/// Provider logo inside a ring: spinning while working, full when done.
+struct OpenChamberAgentAvatar: View {
+    let session: OpenChamberSessionStatus
+    var size: CGFloat
+
+    var body: some View {
+        let line = max(2, size * 0.07)
+        ZStack {
+            Circle().fill(Color.white.opacity(0.07))
+            Circle().stroke(Color.white.opacity(0.1), lineWidth: line)
+            ring(line: line)
+            OpenChamberProviderMark(assetName: session.logoAssetName, headline: session.headline, size: size * 0.48)
+        }
+        .frame(width: size, height: size)
+    }
+
+    @ViewBuilder
+    private func ring(line: CGFloat) -> some View {
+        switch session.state {
+        case .thinking, .tool:
+            SpinningArc(color: Color(red: 1.0, green: 0.62, blue: 0.26), lineWidth: line, length: 0.28, period: 1.2)
+        case .waiting, .error:
+            Circle().stroke(session.headline.color, lineWidth: line)
+        case .idle:
+            if session.finishedAt != nil {
+                Circle().stroke(Color.green.opacity(0.8), lineWidth: line)
+            }
+        }
+    }
+}
+
+/// "29% context" with a small gauge.
+struct OpenChamberContextPill: View {
+    let fraction: Double
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ZStack {
+                Circle().stroke(Color.white.opacity(0.15), lineWidth: 2)
+                Circle()
+                    .trim(from: 0, to: fraction)
+                    .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: 11, height: 11)
+            Text("\(Int((fraction * 100).rounded()))% context")
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.7))
+        }
+        .padding(.horizontal, 9)
+        .frame(height: 22)
+        .background(Color.white.opacity(0.08), in: Capsule())
+        .help("Context window used by the latest step")
+    }
+
+    private var tint: Color {
+        fraction > 0.8 ? .red : fraction > 0.6 ? Color(red: 1.0, green: 0.62, blue: 0.26) : .white
     }
 }

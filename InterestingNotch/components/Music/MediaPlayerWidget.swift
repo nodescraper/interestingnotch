@@ -127,34 +127,31 @@ struct MusicControlsView: View {
     @Default(.musicControlSlotLimit) private var slotLimit
 
     var body: some View {
-        VStack(alignment: .leading) {
-            songInfoAndSlider
-            slotToolbar
+        // Title, progress and buttons as one block, centered in the space
+        // next to the album art.
+        GeometryReader { geo in
+            VStack(spacing: 4) {
+                songInfo(width: geo.size.width)
+                musicSlider
+                slotToolbar
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
         }
+        .padding(.leading, 5)
         .buttonStyle(PlainButtonStyle())
     }
 
-    private var songInfoAndSlider: some View {
-        GeometryReader { geo in
-            VStack(alignment: .leading, spacing: 4) {
-                songInfo(width: geo.size.width)
-                musicSlider
-            }
-        }
-        .padding(.top, 10)
-        .padding(.leading, 5)
-    }
-
     private func songInfo(width: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            MarqueeText(musicManager.songTitle, font: .headline, color: .white, frameWidth: width)
+        VStack(alignment: .center, spacing: 0) {
+            MarqueeText(musicManager.songTitle, font: .headline, color: .white, frameWidth: width, alignment: .center)
             MarqueeText(
                 musicManager.artistName,
                 font: .headline,
                 color: Defaults[.playerColorTinting]
                     ? Color(nsColor: musicManager.avgColor)
                         .ensureMinimumBrightness(factor: 0.6) : .gray,
-                frameWidth: width
+                frameWidth: width,
+                alignment: .center
             )
             .fontWeight(.medium)
             if Defaults[.enableLyrics] {

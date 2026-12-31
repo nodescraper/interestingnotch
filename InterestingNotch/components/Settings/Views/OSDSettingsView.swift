@@ -20,121 +20,43 @@ struct OSDSettings: View {
     @State private var isAccessibilityAuthorized = false
     @State private var menuBarBrightnessSupported = true
 
+    private var sourcesFooter: String {
+        var notes: [String] = []
+        switch osdBrightnessSourceDefault {
+        case .builtin:
+            notes.append("Built-in brightness supports Apple displays only.")
+        case .betterDisplay where !BetterDisplayManager.shared.isBetterDisplayAvailable:
+            notes.append("BetterDisplay isn't running.")
+        case .lunar where !LunarManager.shared.isLunarAvailable:
+            notes.append("Lunar isn't running.")
+        default:
+            break
+        }
+        if osdVolumeSourceDefault == .betterDisplay && osdBrightnessSourceDefault != .betterDisplay
+            && !BetterDisplayManager.shared.isBetterDisplayAvailable {
+            notes.append("BetterDisplay isn't running.")
+        }
+        notes.append("BetterDisplay and Lunar need their apps installed and running. The keyboard backlight always uses the built-in source.")
+        return notes.joined(separator: " ")
+    }
+
     var body: some View {
         Form {
-            Section(header: Text("General")) {
-                Defaults.Toggle(key: .osdReplacement) {
-                    Text("Replace System OSD")
-                }
-                if osdReplacementDefault {
-                    Defaults.Toggle(key: .inlineOSD) {
-                        Text("Use inline style")
-                    }
-                }
-            }
+            SettingsHeaderSection(info: SettingsPage.osd.info, isOn: $osdReplacementDefault)
 
-            if osdReplacementDefault {
-                Section(header: Text("Control Sources"), footer: Text("Select which provider to use for system controls. BetterDisplay and Lunar require their respective apps to be installed and running.")) {
-                    HStack {
-                        Text("Brightness Source")
-                        Spacer()
-                        Picker("", selection: $osdBrightnessSourceDefault) {
-                            ForEach(OSDControlSource.allCases) { source in
-                                Text(source.localizedString).tag(source)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                    }
-                    if osdBrightnessSourceDefault == .builtin {
-                        HelpText("Only Apple displays are supported. In multi-display setups, the brightness OSD appears on the active display if supported, or on another supported display otherwise.")
-                    }
-                    if osdBrightnessSourceDefault == .betterDisplay && !BetterDisplayManager.shared.isBetterDisplayAvailable {
-                        HelpText("BetterDisplay is not installed or not running")
-                    }
-                    if osdBrightnessSourceDefault == .lunar && !LunarManager.shared.isLunarAvailable {
-                        HelpText("Lunar is not installed or not reachable")
-                    }
-
-                    HStack {
-                        Text("Volume Source")
-                        Spacer()
-                        Picker("", selection: $osdVolumeSourceDefault) {
-                            // Lunar does not support volume control so hide it from the picker
-                            ForEach(OSDControlSource.allCases.filter { $0 != .lunar }) { source in
-                                Text(source.localizedString).tag(source)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                    }
-                    if osdVolumeSourceDefault == .betterDisplay && !BetterDisplayManager.shared.isBetterDisplayAvailable {
-                        HelpText("BetterDisplay is not installed or not running")
-                    }
-
-                    HStack {
-                        Text("Keyboard Source")
-                        Spacer()
-                        Text(OSDControlSource.builtin.localizedString)
-                    }
-                    HelpText("Keyboard brightness currently supports the built-in source only.")
-                }
-
-                Section(header: Text("Appearance")) {
-                    Defaults.Toggle(key: .enableGradient) {
-                        Text("Enable gradient")
-                    }
-                    Defaults.Toggle(key: .systemEventIndicatorShadow) {
-                        Text("Show shadow")
-                    }
-                    Defaults.Toggle(key: .systemEventIndicatorUseAccent) {
-                        Text("Use accent color")
-                    }
-                }
-
-                Section(header: Text("Visibility")) {
-                    Defaults.Toggle(key: .showOpenNotchOSD) {
-                        Text("Show OSD in open notch")
-                    }
-                    if showOpenNotchOSDDefault {
-                        Defaults.Toggle(key: .showOpenNotchOSDPercentage) {
-                            Text("Show percentage (open notch)")
-                        }
-                    }
-                    Defaults.Toggle(key: .showClosedNotchOSDPercentage) {
-                        Text("Show percentage (closed notch)")
-                    }
-                }
-
-                Section(header: Text("Interaction")) {
-                    HStack {
-                        Text("Option (⌥) Key Behavior")
-                        Spacer()
-                        Picker("", selection: $optionKeyActionDefault) {
-                            ForEach(OptionKeyAction.allCases) { action in
-                                Text(action.localizedString).tag(action)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                    }
-                    HelpText("Define what happens when you hold the Option key while pressing media keys.")
-                }
-            }
-
-            if !isAccessibilityAuthorized {
+            if osdReplacementDefault && !isAccessibilityAuthorized {
                 Section {
-                    HStack(alignment: .center, spacing: 12) {
-                        Image(systemName: "accessibility")
-                            .font(.title)
-                            .foregroundStyle(Color.effectiveAccent)
-
+                    HStack(spacing: 12) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.yellow)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Accessibility Access Required")
-                                .font(.headline)
-                            Text("Allow InterestingNotch to control your Mac so it can replace the system OSD.")
+                            Text("Accessibility access needed")
+                            Text("InterestingNotch needs Accessibility access to replace the system volume and brightness indicators.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Grant Access") {
+                        Button("Allow access…") {
                             Task {
                                 let granted = await SystemPermissionManager.shared.requestAccessibilityAccess()
                                 if !granted {
@@ -146,12 +68,80 @@ struct OSDSettings: View {
                             }
                         }
                     }
-                    .padding(.vertical, 4)
                 }
             }
 
+            if osdReplacementDefault {
+                Section {
+                    Defaults.Toggle(key: .inlineOSD) {
+                        Text("Show inside the closed notch")
+                    }
+                    Defaults.Toggle(key: .showClosedNotchOSDPercentage) {
+                        Text("Show percentage in the closed notch")
+                    }
+                    Defaults.Toggle(key: .showOpenNotchOSD) {
+                        Text("Show in the open notch")
+                    }
+                    if showOpenNotchOSDDefault {
+                        Defaults.Toggle(key: .showOpenNotchOSDPercentage) {
+                            Text("Show percentage in the open notch")
+                        }
+                    }
+                } header: {
+                    Text("Where to show")
+                }
+
+                Section {
+                    Defaults.Toggle(key: .enableGradient) {
+                        Text("Gradient fill")
+                    }
+                    Defaults.Toggle(key: .systemEventIndicatorUseAccent) {
+                        Text("Use the accent color")
+                    }
+                    Defaults.Toggle(key: .systemEventIndicatorShadow) {
+                        Text("Shadow")
+                    }
+                } header: {
+                    Text("Style")
+                }
+
+                Section {
+                    Picker("Brightness", selection: $osdBrightnessSourceDefault) {
+                        ForEach(OSDControlSource.allCases) { source in
+                            Text(source.localizedString).tag(source)
+                        }
+                    }
+                    Picker("Volume", selection: $osdVolumeSourceDefault) {
+                        // Lunar can't control volume.
+                        ForEach(OSDControlSource.allCases.filter { $0 != .lunar }) { source in
+                            Text(source.localizedString).tag(source)
+                        }
+                    }
+                    LabeledContent("Keyboard backlight") {
+                        Text(OSDControlSource.builtin.localizedString)
+                    }
+                } header: {
+                    Text("Sources")
+                } footer: {
+                    Text(sourcesFooter)
+                }
+
+                Section {
+                    Picker("Option (⌥) with media keys", selection: $optionKeyActionDefault) {
+                        ForEach(OptionKeyAction.allCases) { action in
+                            Text(action.localizedString).tag(action)
+                        }
+                    }
+                } header: {
+                    Text("Keyboard")
+                } footer: {
+                    Text("Choose what happens when you hold Option while pressing a volume or brightness key.")
+                }
+            } else {
+                SettingsOffNote(text: "Turn on to replace the system volume and brightness indicators with the notch.")
+            }
         }
-        .formStyle(.grouped)
+        .navigationTitle(SettingsPage.osd.info.title)
         .accentColor(.effectiveAccent)
         .task(id: osdReplacementDefault) {
             while !Task.isCancelled {

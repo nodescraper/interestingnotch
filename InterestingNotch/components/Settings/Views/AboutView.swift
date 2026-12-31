@@ -9,68 +9,51 @@ import Sparkle
 import SwiftUI
 
 struct About: View {
-    @State private var showBuildNumber: Bool = false
+    @State private var showBuildNumber = false
     let updaterController: SPUStandardUpdaterController
-    @Environment(\.openWindow) var openWindow
+
+    private var versionText: String {
+        let version = Bundle.main.releaseVersionNumber ?? "Unknown"
+        guard showBuildNumber, let build = Bundle.main.buildVersionNumber else { return version }
+        return "\(version) (\(build))"
+    }
+
     var body: some View {
-        VStack {
-            Form {
-                Section {
-                    HStack {
-                        Text("Version")
-                        Spacer()
-                        if showBuildNumber {
-                            Text("(\(Bundle.main.buildVersionNumber ?? ""))")
-                                .foregroundStyle(.secondary)
+        Form {
+            Section {
+                VStack(spacing: 8) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 72, height: 72)
+                    Text("InterestingNotch")
+                        .font(.title2.weight(.semibold))
+                    Text("Version \(versionText)")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .onTapGesture {
+                            withAnimation { showBuildNumber.toggle() }
                         }
-                        Text(Bundle.main.releaseVersionNumber ?? "unkown")
-                            .foregroundStyle(.secondary)
-                    }
-                    .onTapGesture {
-                        withAnimation {
-                            showBuildNumber.toggle()
-                        }
-                    }
-                } header: {
-                    Text("Version info")
+                        .help("Click to show the build number")
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+            }
 
-                UpdaterSettingsView(updater: updaterController.updater)
+            UpdaterSettingsView(updater: updaterController.updater)
 
-                HStack(spacing: 30) {
-                    Spacer(minLength: 0)
-                    Button {
-                        if let url = URL(string: "https://github.com/nodescraper/interestingnotch") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    } label: {
-                        VStack(spacing: 5) {
-                            Image("Github")
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .frame(width: 18)
-                            Text("GitHub")
-                        }
-                        .contentShape(Rectangle())
+            Section {
+                Link(destination: URL(string: "https://github.com/nodescraper/interestingnotch")!) {
+                    LabeledContent("Source code") {
+                        Image(systemName: "arrow.up.right.square")
                     }
-                    Spacer(minLength: 0)
                 }
-                .buttonStyle(PlainButtonStyle())
+            } footer: {
+                Text("InterestingNotch by NodeScraper.")
             }
-            VStack(spacing: 0) {
-                Divider()
-                Text("InterestingNotch by NodeScraper")
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 5)
-                    .padding(.bottom, 7)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 10)
-            }
-            .frame(maxWidth: .infinity, alignment: .center)
         }
         .toolbar {
             CheckForUpdatesView(updater: updaterController.updater)
         }
-        .navigationTitle("About")
+        .navigationTitle(SettingsPage.about.info.title)
     }
 }

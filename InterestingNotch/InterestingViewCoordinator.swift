@@ -133,7 +133,13 @@ final class CompactSneakPeekEngine {
                 setRevealed(true, for: screenUUID)
             }
 
-            let revealDelay = max(0.12, 0.45 / max(Defaults[.animationSpeedMultiplier], 0.1))
+            // Reveal while the close is still settling, so the panel morphs
+            // straight into the activity instead of pausing as the bare
+            // (square-cornered) notch first.
+            let speed = max(Defaults[.animationSpeedMultiplier], 0.1)
+            let revealDelay = !needsHandoff
+                ? max(0.12, 0.45 / speed)
+                : max(0.08, 0.22 / speed)
             revealTasks[screenUUID] = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(revealDelay))
                 guard !Task.isCancelled, let self else { return }

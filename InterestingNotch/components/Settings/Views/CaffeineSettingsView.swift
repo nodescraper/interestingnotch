@@ -16,49 +16,41 @@ struct CaffeineSettings: View {
 
     var body: some View {
         Form {
-            Section(header: Text("General")) {
-                Toggle("Enable Caffeine header control", isOn: $caffeineEnabled)
-                    .onChange(of: caffeineEnabled) {
-                        if !caffeineEnabled {
-                            caffeineManager.deactivate()
-                        }
+            SettingsHeaderSection(info: SettingsPage.caffeine.info, isOn: $caffeineEnabled)
+
+            if caffeineEnabled {
+                Section {
+                    Picker("Keep awake", selection: defaultModeBinding) {
+                        Text("Mac and display").tag(CaffeineManager.Mode.displayAwake)
+                        Text("Mac only").tag(CaffeineManager.Mode.systemAwake)
                     }
-
-                Picker("Mode", selection: defaultModeBinding) {
-                    Text("Display awake")
-                        .tag(CaffeineManager.Mode.displayAwake)
-                    Text("System awake")
-                        .tag(CaffeineManager.Mode.systemAwake)
+                    .disabled(caffeineManager.isActive)
+                    Picker("Duration", selection: $defaultDuration) {
+                        Text("15 minutes").tag(900.0)
+                        Text("1 hour").tag(3600.0)
+                        Text("2 hours").tag(7200.0)
+                        Text("Until turned off").tag(0.0)
+                    }
+                } header: {
+                    Text("Defaults")
+                } footer: {
+                    Text("Click the cup in the notch header to turn Caffeine on or off. Right-click it to choose a different duration.")
                 }
-                .pickerStyle(.segmented)
-                .disabled(caffeineManager.isActive)
 
-                Picker("Default duration", selection: $defaultDuration) {
-                    Text("15m").tag(900.0)
-                    Text("1h").tag(3600.0)
-                    Text("2h").tag(7200.0)
-                    Text("Until off").tag(0.0)
+                Section {
+                    KeyboardShortcuts.Recorder("Turn Caffeine on or off", name: .caffeineToggle)
+                } header: {
+                    Text("Keyboard shortcut")
                 }
-                .pickerStyle(.segmented)
-            }
-
-            Section(header: Text("Usage")) {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "cup.and.saucer.fill")
-                        .font(.title2)
-                        .foregroundStyle(Color.effectiveAccent)
-                    Text("Tap the cup in the open-notch header to toggle Caffeine. Hold it to choose a duration.")
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-            }
-
-            Section(header: Text("Shortcut")) {
-                KeyboardShortcuts.Recorder("Toggle Caffeine:", name: .caffeineToggle)
+            } else {
+                SettingsOffNote(text: "Turn on Caffeine to add a cup button to the notch header.")
             }
         }
-        .formStyle(.grouped)
-        .accentColor(.effectiveAccent)
-        .navigationTitle("Caffeine")
+        .navigationTitle(SettingsPage.caffeine.info.title)
+        .onChange(of: caffeineEnabled) {
+            if !caffeineEnabled {
+                caffeineManager.deactivate()
+            }
+        }
     }
 }

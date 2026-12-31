@@ -11,23 +11,17 @@ import SwiftUI
 struct Shortcuts: View {
     var body: some View {
         Form {
+            SettingsHeaderSection(info: SettingsPage.shortcuts.info)
+
             Section {
-                KeyboardShortcuts.Recorder("Toggle Sneak Peek:", name: .toggleSneakPeek)
+                KeyboardShortcuts.Recorder("Open or close the notch", name: .toggleNotchOpen)
+                KeyboardShortcuts.Recorder("Show a sneak peek", name: .toggleSneakPeek)
             } header: {
-                Text("Media")
+                Text("Notch")
             } footer: {
-                Text(
-                    "Sneak Peek shows the media title and artist under the notch for a few seconds."
-                )
-                .multilineTextAlignment(.trailing)
-                .foregroundStyle(.secondary)
-                .font(.caption)
-            }
-            Section {
-                KeyboardShortcuts.Recorder("Toggle Notch Open:", name: .toggleNotchOpen)
+                Text("A sneak peek shows the playing track under the notch for a few seconds. Widget shortcuts are on each widget's page.")
             }
         }
-        .accentColor(.effectiveAccent)
-        .navigationTitle("Shortcuts")
+        .navigationTitle(SettingsPage.shortcuts.info.title)
     }
 }

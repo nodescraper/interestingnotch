@@ -103,9 +103,6 @@ struct OpenCodeLimitsWidgetPageView: View {
                     .padding(.top, 10)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 16)
-        .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 

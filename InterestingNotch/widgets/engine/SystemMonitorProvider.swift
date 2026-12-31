@@ -32,6 +32,60 @@ struct SystemMonitorCPUCounters: Equatable, Sendable {
 
         return percent(nonIdle: deltaUser + deltaSystem + deltaNice, total: deltaTotal)
     }
+
+    /// User (incl. nice) and system share of CPU time since `previous`, in percent.
+    func breakdown(since previous: SystemMonitorCPUCounters?) -> (user: Double, system: Double) {
+        guard let previous else {
+            let lifetimeTotal = max(total, 1)
+            return (
+                percent(nonIdle: user + nice, total: lifetimeTotal),
+                percent(nonIdle: system, total: lifetimeTotal)
+            )
+        }
+
+        let deltaUser = (user &- previous.user) + (nice &- previous.nice)
+        let deltaSystem = system &- previous.system
+        let deltaTotal = max(total &- previous.total, 1)
+
+        return (
+            percent(nonIdle: deltaUser, total: deltaTotal),
+            percent(nonIdle: deltaSystem, total: deltaTotal)
+        )
+    }
+}
+
+/// Kernel memory-pressure level, as shown in Activity Monitor.
+enum SystemMonitorMemoryPressure: String, Equatable, Sendable {
+    case normal
+    case warning
+    case critical
+
+    /// Maps `kern.memorystatus_vm_pressure_level` (1 normal, 2 warning, 4 critical).
+    init?(kernelLevel: Int32) {
+        switch kernelLevel {
+        case 1: self = .normal
+        case 2: self = .warning
+        case 4: self = .critical
+        default: return nil
+        }
+    }
+}
+
+/// Fixed-size rolling window of recent samples, oldest first.
+struct SystemMonitorHistory: Equatable, Sendable {
+    let capacity: Int
+    private(set) var values: [Double] = []
+
+    init(capacity: Int) {
+        self.capacity = max(capacity, 1)
+    }
+
+    mutating func append(_ value: Double) {
+        values.append(value)
+        if values.count > capacity {
+            values.removeFirst(values.count - capacity)
+        }
+    }
 }
 
 struct SystemMonitorMemorySample: Equatable, Sendable {
@@ -65,6 +119,32 @@ struct SystemMonitorSnapshot: Equatable, Sendable {
     let networkBytesPerSec: Double
     /// Rolling peak used to scale the network ring.
     let networkPeakBytesPerSec: Double
+
+    // Detail fields for the column layout. All optional/empty so older
+    // payloads still parse.
+    var cpuUserPercent: Double? = nil
+    var cpuSystemPercent: Double? = nil
+    /// Recent CPU percentages, oldest first.
+    var cpuHistory: [Double] = []
+    var memoryUsedBytes: Double? = nil
+    var memoryTotalBytes: Double? = nil
+    var memoryPressure: SystemMonitorMemoryPressure? = nil
+    var diskUsedBytes: Double? = nil
+    var diskTotalBytes: Double? = nil
+    var networkDownBytesPerSec: Double? = nil
+    var networkUpBytesPerSec: Double? = nil
+    /// Recent combined network rates in bytes/sec, oldest first.
+    var networkHistory: [Double] = []
+
+    var memoryAvailableBytes: Double? {
+        guard let memoryUsedBytes, let memoryTotalBytes else { return nil }
+        return max(memoryTotalBytes - memoryUsedBytes, 0)
+    }
+
+    var diskFreeBytes: Double? {
+        guard let diskUsedBytes, let diskTotalBytes else { return nil }
+        return max(diskTotalBytes - diskUsedBytes, 0)
+    }
 
     var cpuDisplay: String {
         SystemMonitorFormatting.percentString(cpuPercent)
@@ -112,6 +192,26 @@ struct SystemMonitorSnapshot: Equatable, Sendable {
                 "display": .string(SystemMonitorFormatting.percentString(diskPercent)),
             ])
         }
+
+        Self.merge(into: &payload, key: "cpu", [
+            "user": cpuUserPercent.map(WidgetValue.double),
+            "system": cpuSystemPercent.map(WidgetValue.double),
+            "history": cpuHistory.isEmpty ? nil : .list(cpuHistory.map(WidgetValue.double)),
+        ])
+        Self.merge(into: &payload, key: "memory", [
+            "usedBytes": memoryUsedBytes.map(WidgetValue.double),
+            "totalBytes": memoryTotalBytes.map(WidgetValue.double),
+            "pressure": memoryPressure.map { .string($0.rawValue) },
+        ])
+        Self.merge(into: &payload, key: "disk", [
+            "usedBytes": diskUsedBytes.map(WidgetValue.double),
+            "totalBytes": diskTotalBytes.map(WidgetValue.double),
+        ])
+        Self.merge(into: &payload, key: "network", [
+            "downBytesPerSec": networkDownBytesPerSec.map(WidgetValue.double),
+            "upBytesPerSec": networkUpBytesPerSec.map(WidgetValue.double),
+            "history": networkHistory.isEmpty ? nil : .list(networkHistory.map(WidgetValue.double)),
+        ])
 
         if let temperatureCelsius {
             payload["temperature"] = .object([
@@ -168,6 +268,50 @@ struct SystemMonitorSnapshot: Equatable, Sendable {
             self.networkBytesPerSec = 0
             self.networkPeakBytesPerSec = 1
         }
+
+        let cpuObject = Self.object("cpu", in: root)
+        self.cpuUserPercent = Self.double(cpuObject["user"])
+        self.cpuSystemPercent = Self.double(cpuObject["system"])
+        self.cpuHistory = Self.doubles(cpuObject["history"])
+
+        let memoryObject = Self.object("memory", in: root)
+        self.memoryUsedBytes = Self.double(memoryObject["usedBytes"])
+        self.memoryTotalBytes = Self.double(memoryObject["totalBytes"])
+        if case .string(let pressure)? = memoryObject["pressure"] {
+            self.memoryPressure = SystemMonitorMemoryPressure(rawValue: pressure)
+        }
+
+        let diskObject = Self.object("disk", in: root)
+        self.diskUsedBytes = Self.double(diskObject["usedBytes"])
+        self.diskTotalBytes = Self.double(diskObject["totalBytes"])
+
+        let networkObject = Self.object("network", in: root)
+        self.networkDownBytesPerSec = Self.double(networkObject["downBytesPerSec"])
+        self.networkUpBytesPerSec = Self.double(networkObject["upBytesPerSec"])
+        self.networkHistory = Self.doubles(networkObject["history"])
+    }
+
+    /// Adds non-nil fields to an existing object in the payload.
+    private static func merge(
+        into payload: inout [String: WidgetValue],
+        key: String,
+        _ fields: [String: WidgetValue?]
+    ) {
+        guard case .object(var object)? = payload[key] else { return }
+        for (field, value) in fields {
+            if let value { object[field] = value }
+        }
+        payload[key] = .object(object)
+    }
+
+    private static func object(_ key: String, in root: [String: WidgetValue]) -> [String: WidgetValue] {
+        guard case .object(let object)? = root[key] else { return [:] }
+        return object
+    }
+
+    private static func doubles(_ value: WidgetValue?) -> [Double] {
+        guard case .list(let items)? = value else { return [] }
+        return items.compactMap { double($0) }
     }
 
     private static func double(_ value: WidgetValue?) -> Double? {
@@ -253,52 +397,89 @@ actor SystemMonitorProvider: FrameworkDataProviding {
 
     private var previousCPUSample: SystemMonitorCPUCounters?
 
+    // Disk usage barely changes and the free-space query is slow (it goes
+    // through a system service), so it's read at most once a minute.
+    private var cachedDisk: (sample: SystemMonitorDiskSample, at: Date)?
+
     // Network sampling state.
     private var previousNetSample: (received: UInt64, sent: UInt64, timestamp: TimeInterval)?
     private var networkRollingPeak: Double = 1
     private let networkPeakDecay: Double = 0.9
 
+    // Recent samples for the dot-grid history graphs.
+    private var cpuHistory = SystemMonitorHistory(capacity: 24)
+    private var networkHistory = SystemMonitorHistory(capacity: 24)
+
     func fetch() async throws -> WidgetValue {
         let cpuCounters = try readCPUCounters()
         let memory = try readMemorySample()
-        let disk = readDiskSample()
+        let disk: SystemMonitorDiskSample?
+        if let cachedDisk, Date().timeIntervalSince(cachedDisk.at) < 60 {
+            disk = cachedDisk.sample
+        } else {
+            disk = readDiskSample()
+            cachedDisk = disk.map { ($0, Date()) }
+        }
         let cpuPercent = min(max(cpuCounters.usagePercent(since: previousCPUSample), 0), 100)
+        let cpuBreakdown = cpuCounters.breakdown(since: previousCPUSample)
         previousCPUSample = cpuCounters
+        cpuHistory.append(cpuPercent)
 
         let netRate = readNetworkRate()
+        networkHistory.append(netRate.combined)
 
-        let snapshot = SystemMonitorSnapshot(
+        var snapshot = SystemMonitorSnapshot(
             cpuPercent: cpuPercent,
             memoryPercent: min(max(memory.percentUsed, 0), 100),
             diskPercent: disk.map { min(max($0.percentUsed, 0), 100) },
             temperatureCelsius: readTemperatureCelsius(),
             uptimeText: SystemMonitorFormatting.uptimeString(from: ProcessInfo.processInfo.systemUptime),
             loadAverageText: SystemMonitorFormatting.loadAverageString(readLoadAverages()),
-            networkBytesPerSec: netRate,
+            networkBytesPerSec: netRate.combined,
             networkPeakBytesPerSec: networkRollingPeak
         )
+        snapshot.cpuUserPercent = cpuBreakdown.user
+        snapshot.cpuSystemPercent = cpuBreakdown.system
+        snapshot.cpuHistory = cpuHistory.values
+        snapshot.memoryUsedBytes = Double(memory.usedBytes)
+        snapshot.memoryTotalBytes = Double(memory.totalBytes)
+        snapshot.memoryPressure = readMemoryPressure()
+        snapshot.diskUsedBytes = disk.map { Double($0.usedBytes) }
+        snapshot.diskTotalBytes = disk.map { Double($0.totalBytes) }
+        snapshot.networkDownBytesPerSec = netRate.down
+        snapshot.networkUpBytesPerSec = netRate.up
+        snapshot.networkHistory = networkHistory.values
 
         return snapshot.widgetValue
     }
 
-    /// Combined down+up bytes/sec across active non-loopback interfaces, plus
-    /// updates the rolling peak used to scale the ring.
-    private func readNetworkRate() -> Double {
-        guard let counters = readNetworkCounters() else { return 0 }
+    private func readMemoryPressure() -> SystemMonitorMemoryPressure? {
+        var level: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("kern.memorystatus_vm_pressure_level", &level, &size, nil, 0) == 0 else {
+            return nil
+        }
+        return SystemMonitorMemoryPressure(kernelLevel: level)
+    }
+
+    /// Down/up bytes/sec across active non-loopback interfaces, plus updates
+    /// the rolling peak used to scale the network gauge.
+    private func readNetworkRate() -> (down: Double, up: Double, combined: Double) {
+        guard let counters = readNetworkCounters() else { return (0, 0, 0) }
         let now = ProcessInfo.processInfo.systemUptime
 
         defer {
             previousNetSample = (counters.received, counters.sent, now)
         }
 
-        guard let previous = previousNetSample else { return 0 }
+        guard let previous = previousNetSample else { return (0, 0, 0) }
         let dt = max(now - previous.timestamp, 0.001)
-        let down = Double(counters.received &- previous.received) / dt
-        let up = Double(counters.sent &- previous.sent) / dt
-        let combined = max(down, 0) + max(up, 0)
+        let down = max(Double(counters.received &- previous.received) / dt, 0)
+        let up = max(Double(counters.sent &- previous.sent) / dt, 0)
+        let combined = down + up
 
         networkRollingPeak = max(networkRollingPeak * networkPeakDecay, combined, 1)
-        return combined
+        return (down, up, combined)
     }
 
     private func readNetworkCounters() -> (received: UInt64, sent: UInt64)? {

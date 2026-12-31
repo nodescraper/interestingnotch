@@ -213,6 +213,9 @@ extension Defaults.Keys {
     static let automaticallySwitchDisplay = Key<Bool>("automaticallySwitchDisplay", default: true)
     static let releaseName = Key<String>("releaseName", default: "Flying Rabbit 🐇🪽")
     static let pinnedWidgetIDs = Key<[String]>("pinnedWidgetIDs", default: [])
+    /// User-chosen order of notch tabs after Home (TabModel ids, e.g. "shelf",
+    /// "widget:sports"). Tabs missing from it keep their default order at the end.
+    static let tabOrder = Key<[String]>("tabOrder", default: [])
     static let bluetoothNotificationsEnabled = Key<Bool>("bluetoothNotificationsEnabled", default: false)
     static let bluetoothNotificationDeviceAddresses = Key<[String]>("bluetoothNotificationDeviceAddresses", default: [])
     static let bluetoothConnectedNotifications = Key<Bool>("bluetoothConnectedNotifications", default: true)
@@ -232,6 +235,17 @@ extension Defaults.Keys {
     static let openCodeLimitsShowWeekly = Key<Bool>("openCodeLimitsShowWeekly", default: true)
     static let openCodeLimitsShowMonthly = Key<Bool>("openCodeLimitsShowMonthly", default: true)
     static let openChamberStatusShowInClosedNotch = Key<Bool>("openChamberStatusShowInClosedNotch", default: true)
+    static let bambuddyURL = Key<String>("bambuddyURL", default: "")
+    static let bambuddyAlerts = Key<Bool>("bambuddyAlerts", default: true)
+    static let bambuddyShowInClosedNotch = Key<Bool>("bambuddyShowInClosedNotch", default: true)
+    static let bambuddyRefreshInterval = Key<Int>("bambuddyRefreshInterval", default: 10)
+    static let homeAssistantURL = Key<String>("homeAssistantURL", default: "")
+    static let githubLogin = Key<String>("githubLogin", default: "")
+    static let githubExtraRepos = Key<[String]>("githubExtraRepos", default: [])
+    static let githubShowInClosedNotch = Key<Bool>("githubShowInClosedNotch", default: true)
+    static let githubAlerts = Key<Bool>("githubAlerts", default: true)
+    static let homeAssistantEntities = Key<[String]>("homeAssistantEntities", default: [])
+    static let homeAssistantAlertEntities = Key<[String]>("homeAssistantAlertEntities", default: [])
     
     // MARK: Behavior
     static let minimumHoverDuration = Key<TimeInterval>("minimumHoverDuration", default: 0.3)
@@ -239,7 +253,7 @@ extension Defaults.Keys {
     static let animationSpeedMultiplier = Key<Double>("animationSpeedMultiplier", default: 1.0)
     static let enableHaptics = Key<Bool>("enableHaptics", default: true)
     static let openNotchOnHover = Key<Bool>("openNotchOnHover", default: true)
-    static let showPinButton = Key<Bool>("showPinButton", default: false)
+    static let showPinButton = Key<Bool>("showPinButton", default: true)
     static let pinNotchOpen = Key<Bool>("pinNotchOpen", default: false)
     static let extendHoverArea = Key<Bool>("extendHoverArea", default: false)
     static let notchHeightMode = Key<WindowHeightMode>(
@@ -265,6 +279,7 @@ extension Defaults.Keys {
     static let settingsIconInNotch = Key<Bool>("settingsIconInNotch", default: true)
     static let lightingEffect = Key<Bool>("lightingEffect", default: true)
     static let enableShadow = Key<Bool>("enableShadow", default: true)
+    static let liquidGlassNotch = Key<Bool>("liquidGlassNotch", default: true)
     static let cornerRadiusScaling = Key<Bool>("cornerRadiusScaling", default: true)
 
     static let showNotHumanFace = Key<Bool>("showNotHumanFace", default: false)

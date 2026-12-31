@@ -13,6 +13,7 @@ struct Shelf: View {
     @Default(.shelfTapToOpen) var shelfTapToOpen: Bool
     @Default(.quickShareProvider) var quickShareProvider
     @Default(.expandedDragDetection) var expandedDragDetection: Bool
+    @Default(.interestingShelf) var interestingShelf: Bool
     @StateObject private var quickShareService = QuickShareService.shared
 
     private var selectedProvider: QuickShareProvider? {
@@ -21,96 +22,77 @@ struct Shelf: View {
     
     var body: some View {
         Form {
-            Section {
-                Defaults.Toggle(key: .interestingShelf) {
-                    Text("Enable shelf")
-                }
-                Defaults.Toggle(key: .openShelfByDefault) {
-                    Text("Open shelf by default if items are present")
-                }
-                Defaults.Toggle(key: .expandedDragDetection) {
-                    Text("Expanded drag detection area")
-                }
-                .onChange(of: expandedDragDetection) {
-                    NotificationCenter.default.post(
-                        name: Notification.Name.expandedDragDetectionChanged,
-                        object: nil
-                    )
-                }
-                Defaults.Toggle(key: .copyOnDrag) {
-                    Text("Copy items on drag")
-                }
-                Defaults.Toggle(key: .autoRemoveShelfItems) {
-                    Text("Remove from shelf after dragging")
-                }
-                Defaults.Toggle(key: .reverseShelfOrdering) {
-                    Text("Keep newer shelf items in front")
+            SettingsHeaderSection(info: SettingsPage.shelf.info, isOn: $interestingShelf)
+
+            if interestingShelf {
+                Section {
+                    Defaults.Toggle(key: .openShelfByDefault) {
+                        Text("Open the shelf when it has items")
+                    }
+                    Defaults.Toggle(key: .reverseShelfOrdering) {
+                        Text("Show newest items first")
+                    }
+                    Defaults.Toggle(key: .expandedDragDetection) {
+                        Text("Larger drop area")
+                    }
+                    .onChange(of: expandedDragDetection) {
+                        NotificationCenter.default.post(
+                            name: Notification.Name.expandedDragDetectionChanged,
+                            object: nil
+                        )
+                    }
+                } header: {
+                    Text("Shelf")
+                } footer: {
+                    Text("The larger drop area lets you drop files near the notch, not only on it.")
                 }
 
-            } header: {
-                HStack {
-                    Text("General")
-                }
-            }
-            
-            Section {
-                Picker("Quick Share Service", selection: $quickShareProvider) {
-                    ForEach(quickShareService.availableProviders, id: \.id) { provider in
-                        HStack {
-                            Group {
-                                if let icon = quickShareService.icon(for: provider.id, size: 16) {
-                                    Image(nsImage: icon)
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fit)
-                                } else {
-                                    Image(systemName: "square.and.arrow.up")
-                                }
-                            }
-                            .frame(width: 16, height: 16)
-                            .foregroundColor(.accentColor)
-                            Text(provider.id)
-                        }
-                        .tag(provider.id)
+                Section {
+                    Defaults.Toggle(key: .copyOnDrag) {
+                        Text("Copy items instead of moving them")
                     }
+                    Defaults.Toggle(key: .autoRemoveShelfItems) {
+                        Text("Remove items after dragging them out")
+                    }
+                } header: {
+                    Text("Dragging out")
                 }
-                .pickerStyle(.menu)
-                
-                if let selectedProvider = selectedProvider {
-                    HStack {
-                        Group {
-                            if let icon = quickShareService.icon(for: selectedProvider.id, size: 16) {
-                                Image(nsImage: icon)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
-                            } else {
-                                Image(systemName: "square.and.arrow.up")
+
+                Section {
+                    Picker("Share with", selection: $quickShareProvider) {
+                        ForEach(quickShareService.availableProviders, id: \.id) { provider in
+                            Label {
+                                Text(provider.id)
+                            } icon: {
+                                providerIcon(provider.id)
                             }
-                        }
-                        .frame(width: 16, height: 16)
-                        .foregroundColor(.accentColor)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Currently selected: \(selectedProvider.id)")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            Text("Files dropped on the shelf will be shared via this service")
-                                .font(.caption2)
-                                .foregroundColor(.secondary)
+                            .tag(provider.id)
                         }
                     }
-                    .padding(.vertical, 4)
-                }
-                
-            } header: {
-                HStack {
+                    .pickerStyle(.menu)
+                } header: {
                     Text("Quick Share")
+                } footer: {
+                    Text("Click the share button on the shelf to choose files, or drop files on it to share them right away.")
                 }
-            } footer: {
-                Text("Choose which service to use when sharing files from the shelf. Click the shelf button to select files, or drag files onto it to share immediately.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+            } else {
+                SettingsOffNote(text: "Turn on Shelf to keep files in the notch.")
             }
         }
-        .accentColor(.effectiveAccent)
-        .navigationTitle("Shelf")
+        .navigationTitle(SettingsPage.shelf.info.title)
+    }
+
+    @ViewBuilder
+    private func providerIcon(_ id: String) -> some View {
+        Group {
+            if let icon = quickShareService.icon(for: id, size: 16) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                Image(systemName: "square.and.arrow.up")
+            }
+        }
+        .frame(width: 16, height: 16)
     }
 }

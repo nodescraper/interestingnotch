@@ -14,7 +14,9 @@ struct ClipboardHistoryWidgetPageView: View {
     let widget: Widget
 
     @ObservedObject var model: ClipboardHistoryWidgetModel
+    @ObservedObject private var favicons = ClipFaviconLoader.shared
     @State private var hoveredItemID: String?
+    @State private var copiedValue: String?
 
     // Horizontal scroll state (manual, so click-drag works without a trackpad).
     @State private var scrollOffset: CGFloat = 0
@@ -26,7 +28,7 @@ struct ClipboardHistoryWidgetPageView: View {
     @State private var detailCache: [String: ClipDetail] = [:]
 
     private let accent = Color.effectiveAccent
-    private let cardSpacing: CGFloat = 10
+    private let cardSpacing: CGFloat = NotchMetrics.gap
     // Cards fill the full height of the drop area; width = height × 1.56
     // (was 1.2, bumped 30% wider so the content has room to breathe).
     private let cardAspect: CGFloat = 1.56
@@ -63,13 +65,21 @@ struct ClipboardHistoryWidgetPageView: View {
                 // How far the row can scroll (0 when everything fits).
                 let maxOffset = max(0, contentWidth - viewportWidth)
 
-                LazyHStack(spacing: cardSpacing) {
-                    ForEach(model.items) { item in
+                // Only the cards in view (plus one either side) are built,
+                // placed at their real x. A LazyHStack moved with .offset only
+                // ever built the cards that started on screen, so scrolling
+                // revealed blank space.
+                let offset = currentOffset(maxOffset: maxOffset)
+                let stride = cardWidth + cardSpacing
+                let first = max(0, Int(offset / stride) - 1)
+                let last = min(model.items.count, Int((offset + viewportWidth) / stride) + 2)
+                HStack(spacing: cardSpacing) {
+                    ForEach(model.items[first..<max(first, last)]) { item in
                         historyCard(for: item, cardWidth: cardWidth, cardHeight: cardHeight)
                     }
                 }
                 .frame(height: cardHeight, alignment: .topLeading)
-                .offset(x: -currentOffset(maxOffset: maxOffset))
+                .offset(x: CGFloat(first) * stride - offset)
                 .frame(width: viewportWidth, height: cardHeight, alignment: .topLeading)
                 // Clip a touch wider than the cards so a hovered card's border
                 // on the top & bottom edges isn't shaved off by the viewport.
@@ -99,10 +109,6 @@ struct ClipboardHistoryWidgetPageView: View {
                         }
                 )
             }
-            // 10pt breathing room on the sides and bottom (and top) of the
-            // scroll area inside the panel.
-            .padding(.horizontal, 10)
-            .padding(.bottom, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
@@ -131,7 +137,7 @@ struct ClipboardHistoryWidgetPageView: View {
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
 
-            Text("Text, links, and images you copy show up here.")
+            Text("Text, links, code, colors, images and files you copy show up here.")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.5))
                 .multilineTextAlignment(.center)
@@ -167,7 +173,7 @@ struct ClipboardHistoryWidgetPageView: View {
                     Spacer(minLength: 0)
                 }
             }
-            .padding(12)
+            .padding(NotchMetrics.cardPadding)
 
             // Pin overlays the top-right corner. Rendered above the card and
             // given its own tap so it never triggers the card's restore tap.
@@ -178,16 +184,16 @@ struct ClipboardHistoryWidgetPageView: View {
         }
         .frame(width: cardWidth, height: cardHeight, alignment: .topLeading)
         .background(cardBackground(for: item, detail: detail, hovered: hovered))
-        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: NotchMetrics.cardRadius, style: .continuous))
         // ONE hover/border layer, inset just inside the clipped bounds so it
         // reads as an even outline on all four sides.
         .overlay(
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
+            RoundedRectangle(cornerRadius: NotchMetrics.cardRadius, style: .continuous)
                 .inset(by: 0.5)
                 .strokeBorder(.white.opacity(hovered ? 0.22 : 0.07), lineWidth: 1)
         )
         .animation(.easeOut(duration: 0.15), value: hovered)
-        .contentShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: NotchMetrics.cardRadius, style: .continuous))
         .onTapGesture {
             model.restoreHistoryItem(item)
         }
@@ -202,41 +208,120 @@ struct ClipboardHistoryWidgetPageView: View {
     private func cardHero(for item: ClipboardHistoryItem, detail: ClipDetail) -> some View {
         switch detail.style {
         case .color(let color):
-            VStack(alignment: .leading, spacing: 10) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(color)
-                    .frame(height: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(.white.opacity(0.18), lineWidth: 1))
-                Text((item.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(color.color)
+                        .frame(width: 38, height: 38)
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                    Text((item.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+                        .font(.system(size: 14, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                // The same color in the other formats; click one to copy it.
+                ForEach(color.conversions, id: \.label) { conversion in
+                    Button { copyDerived(conversion.value) } label: {
+                        HStack(spacing: 6) {
+                            Text(conversion.label)
+                                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(.white.opacity(0.4))
+                                .frame(width: 24, alignment: .leading)
+                            Text(copiedValue == conversion.value ? "Copied" : conversion.value)
+                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.white.opacity(copiedValue == conversion.value ? 1 : 0.75))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Spacer(minLength: 0)
+                            Image(systemName: "doc.on.doc")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.35))
+                        }
+                        .padding(.horizontal, 7)
+                        .frame(height: 20)
+                        .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Copy \(conversion.value)")
+                }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-        case .link(let domain):
-            VStack(alignment: .leading, spacing: 4) {
-                Text(domain)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(item.content ?? "")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.45))
-                    .lineLimit(3)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
+        case .link(let link):
+            if favicons.youTubeThumbnail(for: link) != nil {
+                // The video thumbnail is the background; keep the title readable at the bottom.
+                VStack(alignment: .leading, spacing: 3) {
+                    Spacer(minLength: 0)
+                    siteRow(link)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    siteRow(link)
+                    if !link.detail.isEmpty {
+                        Text(link.detail)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .lineLimit(3)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
 
         case .image:
             // Background renders the thumbnail; keep the hero empty so the
             // image reads full-bleed behind the footer.
             Color.clear
+
+        case .file(let url):
+            HStack(alignment: .top, spacing: 10) {
+                Image(nsImage: ClipFileIcon.icon(for: url))
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 40, height: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(url.lastPathComponent)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                    Text(Self.displayFolder(of: url))
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.45))
+                        .lineLimit(2)
+                        .truncationMode(.head)
+                }
+                Spacer(minLength: 0)
+            }
+
+        case .code:
+            Text(item.content ?? "")
+                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                .foregroundStyle(.white.opacity(0.85))
+                .lineLimit(7)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+
+        case .token(let symbol):
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(accent)
+                Text(item.content ?? "")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(3)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
         case .text:
             Text(item.previewTitle)
@@ -245,6 +330,72 @@ struct ClipboardHistoryWidgetPageView: View {
                 .lineLimit(5)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    /// Site icon + name, e.g. [▶] YouTube · youtube.com
+    private func siteRow(_ link: ClipLink) -> some View {
+        HStack(spacing: 8) {
+            siteIcon(link)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(link.site?.name ?? link.host)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if link.site != nil || link.isLocal {
+                    Text(link.isLocal ? "Local server" : link.host)
+                        .font(.system(size: 10, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func siteIcon(_ link: ClipLink) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        Group {
+            if let icon = favicons.siteIcon(for: link) {
+                Image(nsImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .clipShape(shape)
+            } else {
+                // Brand color + initial until the real icon arrives (or if it never does).
+                shape.fill((link.site?.color ?? .white).opacity(0.22))
+                    .overlay {
+                        if link.isLocal {
+                            Image(systemName: "server.rack")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.8))
+                        } else {
+                            Text(String((link.site?.name ?? link.host).prefix(1)).uppercased())
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .foregroundStyle(link.site?.color ?? .white)
+                        }
+                    }
+            }
+        }
+        .frame(width: 26, height: 26)
+    }
+
+    private static func displayFolder(of url: URL) -> String {
+        let folder = url.deletingLastPathComponent().path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if let range = folder.range(of: "/Users/[^/]+", options: .regularExpression), !home.isEmpty {
+            return "~" + folder[range.upperBound...]
+        }
+        return folder
+    }
+
+    private func copyDerived(_ value: String) {
+        model.copyText(value)
+        copiedValue = value
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+            if copiedValue == value { copiedValue = nil }
         }
     }
 
@@ -265,21 +416,47 @@ struct ClipboardHistoryWidgetPageView: View {
                         )
                     )
             } else {
-                Color.white.opacity(hovered ? 0.09 : 0.05)
+                frosted(hovered: hovered)
+            }
+        case .link(let link):
+            if let thumbnail = favicons.youTubeThumbnail(for: link) {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+                    .overlay(
+                        LinearGradient(
+                            colors: [.black.opacity(0.1), .black.opacity(hovered ? 0.6 : 0.72)],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                    )
+            } else {
+                ZStack {
+                    frosted(hovered: hovered)
+                    if let site = link.site {
+                        LinearGradient(colors: [site.color.opacity(0.14), .clear],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
+                    }
+                }
             }
         case .color(let color):
             // Faint wash of the color itself behind the card.
             ZStack {
-                Color.white.opacity(hovered ? 0.07 : 0.04)
+                frosted(hovered: hovered)
                 LinearGradient(
-                    colors: [color.opacity(hovered ? 0.28 : 0.22), color.opacity(0.05)],
+                    colors: [color.color.opacity(hovered ? 0.28 : 0.22), color.color.opacity(0.05)],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 )
             }
         default:
-            // Hover brightens the card's own fill instead of overlaying the
-            // whole card with a translucent layer (which washed everything).
-            Color.white.opacity(hovered ? 0.09 : 0.05)
+            frosted(hovered: hovered)
+        }
+    }
+
+    /// The shared frosted card, brightened a little on hover.
+    private func frosted(hovered: Bool) -> some View {
+        ZStack {
+            WidgetCardBackground()
+            Color.white.opacity(hovered ? 0.05 : 0)
         }
     }
 
@@ -294,79 +471,6 @@ struct ClipboardHistoryWidgetPageView: View {
         }
         .buttonStyle(.plain)
         .help(item.pinned ? "Unpin" : "Keep")
-    }
-}
-
-// MARK: - Content detection
-
-/// Derives a richer, content-aware presentation from a clip, using only the
-/// fields already on ClipboardHistoryItem. No model changes required.
-private struct ClipDetail {
-    enum Style {
-        case text
-        case link(domain: String)
-        case image
-        case color(Color)
-    }
-
-    let style: Style
-    let symbol: String
-    let meta: String
-
-    init(item: ClipboardHistoryItem) {
-        switch item.kind {
-        case .image:
-            style = .image
-            symbol = "photo"
-            meta = "IMAGE"
-
-        case .link:
-            let domain = ClipDetail.domain(from: item.content ?? "")
-            style = .link(domain: domain)
-            symbol = "link"
-            meta = "LINK"
-
-        case .text:
-            let trimmed = (item.content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if let color = ClipDetail.color(from: trimmed) {
-                style = .color(color)
-                symbol = "paintpalette"
-                meta = "COLOR"
-            } else {
-                style = .text
-                symbol = "text.alignleft"
-                let count = trimmed.count
-                meta = count == 1 ? "1 CHAR" : "\(count) CHARS"
-            }
-        }
-    }
-
-    /// Bare domain from a URL string, e.g. "github.com".
-    static func domain(from urlString: String) -> String {
-        let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let host = URL(string: trimmed)?.host else {
-            return trimmed
-        }
-        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-    }
-
-    /// Parse a hex color like "#5CAAF2" from the content, if present.
-    static func color(from string: String) -> Color? {
-        var s = string.uppercased()
-        guard s.hasPrefix("#") else { return nil }
-        s.removeFirst()
-        guard s.count == 6 || s.count == 8, let value = UInt64(s, radix: 16) else { return nil }
-        let r, g, b: Double
-        if s.count == 6 {
-            r = Double((value >> 16) & 0xFF) / 255
-            g = Double((value >> 8) & 0xFF) / 255
-            b = Double(value & 0xFF) / 255
-        } else {
-            r = Double((value >> 24) & 0xFF) / 255
-            g = Double((value >> 16) & 0xFF) / 255
-            b = Double((value >> 8) & 0xFF) / 255
-        }
-        return Color(red: r, green: g, blue: b)
     }
 }
 
@@ -415,7 +519,9 @@ private struct ScrollCatcher: NSViewRepresentable {
                 let pointInView = self.convert(event.locationInWindow, from: nil)
                 guard self.bounds.contains(pointInView) else { return event }
 
-                self.onScroll?(event.scrollingDeltaX, event.scrollingDeltaY)
+                // Mouse wheels report lines, not points; scale to feel normal.
+                let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12
+                self.onScroll?(event.scrollingDeltaX * scale, event.scrollingDeltaY * scale)
                 if event.phase == .ended || event.momentumPhase == .ended {
                     self.onEnded?()
                 }

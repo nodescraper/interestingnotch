@@ -23,6 +23,10 @@ private enum CompactActivityKind: String {
     case customPeek
     case music
     case openCodeLimits
+    case bambuddy
+    case github
+    /// Two activities at once, one per side of the notch.
+    case pair
 }
 
 @MainActor
@@ -41,6 +45,8 @@ struct ContentView: View {
     @ObservedObject var volumeManager = VolumeManager.shared
     @State private var hoverTask: Task<Void, Never>?
     @State private var isHovering: Bool = false
+    /// Set by a tab switch: only close once the pointer leaves the notch window.
+    @State private var holdOpenAfterTabSwitch = false
     @State private var anyDropDebounceTask: Task<Void, Never>?
     @State private var gestureProgress: CGFloat = .zero
     @State private var horizontalMediaGestureTriggered = false
@@ -54,8 +60,12 @@ struct ContentView: View {
     @State private var lastCompactSportsGame: GameSnapshot?
     @State private var lastCompactOpenCodeModel: OpenCodeLimitsWidgetModel?
     @State private var lastCompactOpenChamberSnapshot: OpenChamberStatusSnapshot?
+    @State private var lastCompactBambuddySnapshot: BambuddySnapshot?
+    @State private var lastCompactGitHubRuns: [GHRun] = []
     @State private var lastBluetoothConnectionEvent: BluetoothConnectionEvent?
     @State private var lastCompactActivityKind: CompactActivityKind?
+    /// Last two-activity layout, so it can fade out after one activity ends.
+    @State private var lastCompactPair: [CompactActivityKind] = []
 
     @State private var haptics: Bool = false
 
@@ -64,6 +74,14 @@ struct ContentView: View {
     private var widgetAccent: Color { currentAccentColor }
 
     @Default(.showNotHumanFace) var showNotHumanFace
+    @Default(.liquidGlassNotch) var liquidGlassNotch
+    /// Rendered height of the notch panel. Some pages draw taller than the
+    /// nominal open height, so the glass tab pill is placed below this.
+    @State private var renderedPanelHeight: CGFloat = 0
+
+    private var useLiquidGlass: Bool {
+        liquidGlassNotch && LiquidGlass.isSupported
+    }
     @AppStorage("customWidgetsEnabled") private var customWidgetsEnabled = false
 
     // Use standardized animations from StandardAnimations enum
@@ -301,6 +319,51 @@ struct ContentView: View {
         nativeTimerVisualSize + 6
     }
 
+    // MARK: Bambuddy printers — compact width
+
+    private var bambuddyLeadingWidth: CGFloat { nativeTimerVisualSize + 6 }
+    private var bambuddyTrailingWidth: CGFloat { 40 }
+
+    private var bambuddyCompactWidth: CGFloat {
+        vm.closedNotchSize.width - 4
+            + (2 * liveActivityEdgeMargin)
+            + bambuddyLeadingWidth + bambuddyTrailingWidth
+    }
+
+    // MARK: GitHub CI — compact width
+
+    private var githubLeadingWidth: CGFloat { nativeTimerVisualSize + 6 }
+    private var githubTrailingWidth: CGFloat { 44 }
+
+    private var githubCompactWidth: CGFloat {
+        vm.closedNotchSize.width - 4
+            + (2 * liveActivityEdgeMargin)
+            + githubLeadingWidth + githubTrailingWidth
+    }
+
+    /// A Bambuddy alert (print finished, failed…) shown like a custom peek.
+    private var activePeek: CustomPeek? {
+        if let alert = compactGitHubModel?.alert {
+            return CustomPeek(
+                id: "github-\(alert.id)", title: alert.title, message: alert.message,
+                icon: alert.symbol, accent: alert.color, side: .split, duration: nil
+            )
+        }
+        if let alert = compactHomeAssistantModel?.alert {
+            return CustomPeek(
+                id: "ha-\(alert.id)", title: alert.title, message: alert.message,
+                icon: alert.icon, accent: alert.color, side: .split, duration: nil
+            )
+        }
+        if let alert = compactBambuddyModel?.alert {
+            return CustomPeek(
+                id: "bambuddy-\(alert.id)", title: alert.title, message: alert.message,
+                icon: alert.symbol, accent: alert.color, side: .split, duration: nil
+            )
+        }
+        return customPeekWatcher.currentPeek
+    }
+
     private var hasCompactOpenChamberActivity: Bool {
         compactOpenChamberLiveSnapshot != nil
             && !vm.hideOnClosed
@@ -314,7 +377,7 @@ struct ContentView: View {
     }
 
     private var hasCompactCustomPeekActivity: Bool {
-        customPeekWatcher.currentPeek != nil
+        activePeek != nil
             && !vm.hideOnClosed
             && (!coordinator.expandingView.show || coordinator.expandingView.type == .music)
     }
@@ -339,19 +402,63 @@ struct ContentView: View {
     }
 
     private var activeCompactActivityKind: CompactActivityKind? {
-        if hasCompactRecorderActivity { return .recorder }
-        if hasCompactTimerActivity { return .timer }
-        if hasCompactOpenChamberActivity { return .openChamberStatus }
-
-        // Short-lived announcement peeks should pre-empt sports so the closed
-        // notch can transition away from a live match and surface the alert.
+        // Short alerts take the whole notch for a moment, then hand it back.
         if hasBluetoothConnectionActivity { return .bluetooth }
         if hasCaffeineCompactActivity { return .caffeine }
         if hasCompactCustomPeekActivity { return .customPeek }
-        if hasCompactOpenCodeActivity { return .openCodeLimits }
-        if hasCompactSportsActivity { return .sports }
-        if hasCompactMusicActivity { return .music }
-        return nil
+
+        if compactActivityPair != nil { return .pair }
+        return rankedCompactActivityKinds.first
+    }
+
+    /// Ongoing activities, most important first: needs you (agent waiting or
+    /// failed, recording) → ongoing (agent working, timer, music) →
+    /// background (sports, usage limits). Ties keep this listing order.
+    private var rankedCompactActivityKinds: [CompactActivityKind] {
+        var ranked: [(kind: CompactActivityKind, rank: Int)] = []
+        if hasCompactOpenChamberActivity {
+            let headline = compactOpenChamberLiveSnapshot?.headline
+            ranked.append((.openChamberStatus, headline == .waiting || headline == .error ? 3 : 2))
+        }
+        if hasCompactRecorderActivity { ranked.append((.recorder, 3)) }
+        if hasCompactTimerActivity { ranked.append((.timer, 2)) }
+        if hasCompactMusicActivity { ranked.append((.music, 2)) }
+        if hasCompactSportsActivity { ranked.append((.sports, 1)) }
+        if hasCompactOpenCodeActivity { ranked.append((.openCodeLimits, 1)) }
+        if !compactGitHubLiveRuns.isEmpty { ranked.append((.github, 1)) }
+        if let snapshot = compactBambuddyLiveSnapshot {
+            ranked.append((.bambuddy, snapshot.active.contains(where: \.needsAttention) ? 3 : 2))
+        }
+        return ranked.enumerated()
+            .sorted { $0.element.rank != $1.element.rank ? $0.element.rank > $1.element.rank : $0.offset < $1.offset }
+            .map(\.element.kind)
+    }
+
+    /// The two most important activities, shown one per side. Nil when only
+    /// one is running, or when it's the timer/recorder with music, which
+    /// already show the album art next to their time.
+    private var compactActivityPair: [CompactActivityKind]? {
+        let ranked = rankedCompactActivityKinds
+        guard ranked.count >= 2 else { return nil }
+        let pair = Array(ranked.prefix(2))
+        if pair.contains(.music), pair.contains(where: { $0 == .timer || $0 == .recorder }) { return nil }
+        // Album art always sits on the left, where it is when music plays alone.
+        if pair.last == .music { return pair.reversed() }
+        return pair
+    }
+
+    /// How far closed-notch activities extend into the panel's side padding.
+    /// The one-glyph-per-side layout has the most room around its glyphs.
+    private var compactSideOverlap: CGFloat {
+        renderedCompactActivityKind == .pair ? 8 : 4
+    }
+
+    private var pairSideWidth: CGFloat {
+        nativeTimerVisualSize + 12
+    }
+
+    private var pairCompactWidth: CGFloat {
+        vm.closedNotchSize.width - 4 + (2 * liveActivityEdgeMargin) + (2 * pairSideWidth)
     }
 
     private var renderedCompactActivityKind: CompactActivityKind? {
@@ -385,6 +492,10 @@ struct ContentView: View {
             return nativeTimerCompactExtraWidth
         case .openChamberStatus:
             return max(0, openChamberCompactWidth - vm.closedNotchSize.width)
+        case .bambuddy:
+            return max(0, bambuddyCompactWidth - vm.closedNotchSize.width)
+        case .github:
+            return max(0, githubCompactWidth - vm.closedNotchSize.width)
         case .openCodeLimits:
             return max(0, openCodeLimitsCompactWidth - vm.closedNotchSize.width)
         case .bluetooth:
@@ -395,6 +506,8 @@ struct ContentView: View {
             return max(0, customPeekCompactWidth - vm.closedNotchSize.width)
         case .music:
             return max(0, musicCompactWidth - vm.closedNotchSize.width)
+        case .pair:
+            return max(0, pairCompactWidth - vm.closedNotchSize.width)
         }
     }
 
@@ -421,6 +534,10 @@ struct ContentView: View {
             return nativeTimerCompactWidth
         case .openChamberStatus:
             return openChamberCompactWidth
+        case .bambuddy:
+            return bambuddyCompactWidth
+        case .github:
+            return githubCompactWidth
         case .openCodeLimits:
             return openCodeLimitsCompactWidth
         case .bluetooth:
@@ -431,6 +548,8 @@ struct ContentView: View {
             return customPeekCompactWidth
         case .music:
             return musicCompactWidth
+        case .pair:
+            return pairCompactWidth
         }
     }
 
@@ -440,7 +559,7 @@ struct ContentView: View {
     }
 
     private var customPeekCompactWidth: CGFloat {
-        guard let peek = customPeekWatcher.currentPeek ?? lastCustomPeek else { return vm.closedNotchSize.width }
+        guard let peek = activePeek ?? lastCustomPeek else { return vm.closedNotchSize.width }
         let left = peek.side == .right ? 0 : customPeekContentWidth(peek, left: true)
         let right = peek.side == .left ? 0 : customPeekContentWidth(peek, left: false)
         return vm.closedNotchSize.width - 4 + (2 * liveActivityEdgeMargin) + left + right
@@ -502,9 +621,9 @@ struct ContentView: View {
 
     private var tabSwitchTransition: AnyTransition {
         .asymmetric(
-            insertion: .scale(scale: 0.8, anchor: .center)
+            insertion: .scale(scale: 0.94, anchor: .center)
                 .combined(with: .opacity),
-            removal: .scale(scale: 0.8, anchor: .center)
+            removal: .scale(scale: 0.94, anchor: .center)
                 .combined(with: .opacity)
         )
     }
@@ -526,7 +645,12 @@ struct ContentView: View {
                         vm.notchState == .open ? cornerRadiusInsets.opened.top : cornerRadiusInsets.closed.bottom
                     )
                     .padding([.horizontal, .bottom], vm.notchState == .open ? 12 : 0)
-                    .background(.black)
+                    .background {
+                        NotchPanelBackground(
+                            shape: currentNotchShape,
+                            useGlass: useLiquidGlass && vm.notchState == .open
+                        )
+                    }
                     .clipShape(currentNotchShape)
                           .overlay(alignment: .top) {
                               displayClosedNotchHeight.isZero && vm.notchState == .closed ? nil
@@ -541,6 +665,11 @@ struct ContentView: View {
                     )
                     // Removed conditional bottom padding when using custom 0 notch to keep layout stable
                     .opacity((isNotchHeightZero && vm.notchState == .closed) ? 0.01 : 1)
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        proxy.size.height
+                    } action: { height in
+                        renderedPanelHeight = height
+                    }
                 
                 mainLayout
                     // Track the notch at its intrinsic rendered size. Some widget
@@ -639,6 +768,52 @@ struct ContentView: View {
                             syncCompactSneakPeekLifecycle()
                         }
                     }
+                    #if DEBUG
+                    // Debug builds only: `notifyutil`-style hook to open a tab
+                    // for screenshots (object = widget id, "home" or "shelf").
+                    .onReceive(DistributedNotificationCenter.default().publisher(
+                        for: Notification.Name("com.nodescraper.interestingnotch.debug.showTab")
+                    )) { note in
+                        guard let id = note.object as? String else { return }
+                        if id == "close" { vm.close(); return }
+                        switch id {
+                        case "home": coordinator.currentView = .home
+                        case "shelf": coordinator.currentView = .shelf
+                        default: coordinator.currentView = .widget(id: id)
+                        }
+                        _ = doOpen()
+                    }
+                    #endif
+                    .onReceive(compactHomeAssistantModelPublisher) { _ in
+                        DispatchQueue.main.async {
+                            if let peek = activePeek {
+                                lastCustomPeek = peek
+                            }
+                            syncCompactSneakPeekLifecycle()
+                        }
+                    }
+                    .onReceive(compactGitHubModelPublisher) { _ in
+                        DispatchQueue.main.async {
+                            if !compactGitHubLiveRuns.isEmpty {
+                                lastCompactGitHubRuns = compactGitHubLiveRuns
+                            }
+                            if let peek = activePeek {
+                                lastCustomPeek = peek
+                            }
+                            syncCompactSneakPeekLifecycle()
+                        }
+                    }
+                    .onReceive(compactBambuddyModelPublisher) { _ in
+                        DispatchQueue.main.async {
+                            if let snapshot = compactBambuddyLiveSnapshot {
+                                lastCompactBambuddySnapshot = snapshot
+                            }
+                            if let peek = activePeek {
+                                lastCustomPeek = peek
+                            }
+                            syncCompactSneakPeekLifecycle()
+                        }
+                    }
                     .onReceive(compactOpenCodeModelPublisher) { _ in
                         DispatchQueue.main.async {
                             if let openCodeModel = compactOpenCodeLiveModel {
@@ -671,7 +846,7 @@ struct ContentView: View {
                     }
                     .onReceive(customPeekWatcher.$currentPeek) { _ in
                         DispatchQueue.main.async {
-                            if let currentPeek = customPeekWatcher.currentPeek {
+                            if let currentPeek = activePeek {
                                 lastCustomPeek = currentPeek
                             }
                             syncCompactSneakPeekLifecycle()
@@ -710,6 +885,23 @@ struct ContentView: View {
                         //                    }
                         //                    .keyboardShortcut("E", modifiers: .command)
                     }
+
+                if useLiquidGlass && vm.notchState == .open {
+                    GlassTabPill()
+                        // 8pt below the panel's real bottom edge, even when a
+                        // page draws past the nominal open height.
+                        .padding(.top, 8 + max(0, renderedPanelHeight - vm.notchSize.height))
+                        .animation(.smooth, value: renderedPanelHeight)
+                        // Include the gap, and the full panel width beside the
+                        // pill, so moving from the notch to or around the pill
+                        // doesn't count as leaving and close the notch.
+                        .frame(width: vm.notchSize.width + 2 * cornerRadiusInsets.opened.top)
+                        .contentShape(Rectangle())
+                        .onHover { hovering in
+                            handleHover(hovering)
+                        }
+                        .transition(.scale(scale: 0.8, anchor: .top).combined(with: .opacity))
+                }
 
                 if vm.chinHeight > 0 {
                     Rectangle()
@@ -819,6 +1011,9 @@ struct ContentView: View {
                                   height: displayClosedNotchHeight,
                                   alignment: .center
                               )
+                              // Reach into the panel's corner padding so the
+                              // gap at the sides matches the gap above/below.
+                              .padding(.horizontal, -compactSideOverlap)
                               .opacity(
                                   coordinator.shouldRevealCompactSneakPeek(on: vm.screenUUID) ? 1 : 0
                               )
@@ -892,10 +1087,18 @@ struct ContentView: View {
 
                     if case .widget(let id) = coordinator.currentView {
                         WidgetTabPageView(widgetID: id, animationNamespace: widgetNamespace)
+                            // A distinct identity per widget, so switching between two
+                            // widget tabs plays the same transition as any other tab.
+                            .id(id)
                             .transition(tabSwitchTransition)
                     }
                 }
                 .animation(.smooth(duration: 0.35), value: coordinator.currentView)
+                // Switching to a shorter tab shrinks the panel and pulls the tab
+                // bar out from under the pointer; don't treat that as leaving.
+                .onChange(of: coordinator.currentView) { _, _ in
+                    if vm.notchState == .open { holdOpenAfterTabSwitch = true }
+                }
                 .zIndex(1)
                 .allowsHitTesting(vm.notchState == .open)
                 .opacity(gestureProgress != 0 ? 1.0 - min(abs(gestureProgress) * 0.1, 0.3) : 1.0)
@@ -1026,7 +1229,7 @@ struct ContentView: View {
         if let sportsGame = compactSportsGame {
             lastCompactSportsGame = sportsGame
         }
-        if let peek = customPeekWatcher.currentPeek {
+        if let peek = activePeek {
             lastCustomPeek = peek
         }
         if let event = bluetoothDeviceMonitor.currentEvent {
@@ -1034,6 +1237,9 @@ struct ContentView: View {
         }
         if let kind = activeCompactActivityKind {
             lastCompactActivityKind = kind
+        }
+        if let pair = compactActivityPair {
+            lastCompactPair = pair
         }
 
         coordinator.updateCompactSneakPeekLifecycle(
@@ -1067,6 +1273,14 @@ struct ContentView: View {
                 openChamberCompactActivity(snapshot: snapshot)
                     .frame(width: openChamberCompactWidth, height: displayClosedNotchHeight, alignment: .center)
             }
+        case .github:
+            githubCompactActivity(runs: compactGitHubLiveRuns.isEmpty ? lastCompactGitHubRuns : compactGitHubLiveRuns)
+                .frame(width: githubCompactWidth, height: displayClosedNotchHeight, alignment: .center)
+        case .bambuddy:
+            if let snapshot = compactBambuddyLiveSnapshot ?? lastCompactBambuddySnapshot {
+                bambuddyCompactActivity(snapshot: snapshot)
+                    .frame(width: bambuddyCompactWidth, height: displayClosedNotchHeight, alignment: .center)
+            }
         case .openCodeLimits:
             if let model = compactOpenCodeLiveModel ?? lastCompactOpenCodeModel {
                 openCodeLimitsCompactActivity(model: model)
@@ -1081,16 +1295,133 @@ struct ContentView: View {
             CaffeineCompactActivity()
                 .frame(width: caffeineCompactWidth, height: displayClosedNotchHeight, alignment: .center)
         case .customPeek:
-            if let peek = customPeekWatcher.currentPeek ?? lastCustomPeek {
+            if let peek = activePeek ?? lastCustomPeek {
                 CustomPeekCompactActivity(peek: peek)
                     .frame(width: customPeekCompactWidth, height: displayClosedNotchHeight, alignment: .center)
             }
         case .music:
             MusicLiveActivity()
                 .frame(width: musicCompactWidth, height: displayClosedNotchHeight, alignment: .center)
+        case .pair:
+            PairCompactActivity(kinds: compactActivityPair ?? lastCompactPair)
+                .frame(width: pairCompactWidth, height: displayClosedNotchHeight, alignment: .center)
         case nil:
             EmptyView()
         }
+    }
+
+    // MARK: - Two activities, one per side
+
+    @ViewBuilder
+    private func PairCompactActivity(kinds: [CompactActivityKind]) -> some View {
+        HStack(spacing: 0) {
+            if let left = kinds.first {
+                pairSide(left)
+            }
+            Rectangle()
+                .fill(.black)
+                .frame(width: vm.closedNotchSize.width - 4 + (2 * liveActivityEdgeMargin))
+            if kinds.count > 1 {
+                pairSide(kinds[1])
+            }
+        }
+        .frame(width: pairCompactWidth, height: displayClosedNotchHeight, alignment: .center)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: kinds)
+    }
+
+    /// One side of the pair: the activity's glyph. Clicking it opens its tab.
+    private func pairSide(_ kind: CompactActivityKind) -> some View {
+        pairGlyph(kind)
+            .frame(width: nativeTimerVisualSize + 2, height: nativeTimerVisualSize + 2)
+            .frame(width: pairSideWidth, height: displayClosedNotchHeight)
+            .contentShape(Rectangle())
+            .onTapGesture { openTab(for: kind) }
+            .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            .id(kind)
+    }
+
+    @ViewBuilder
+    private func pairGlyph(_ kind: CompactActivityKind) -> some View {
+        switch kind {
+        case .music:
+            compactClosedAlbumArt
+        case .openChamberStatus:
+            if let snapshot = compactOpenChamberLiveSnapshot ?? lastCompactOpenChamberSnapshot {
+                OpenChamberBadgedProviderMark(
+                    assetName: snapshot.leadLogoAssetName,
+                    headline: snapshot.headline,
+                    size: nativeTimerVisualSize + 2
+                )
+            }
+        case .timer:
+            if let model = compactTimerLiveModel ?? lastCompactTimerModel {
+                TimelineView(.animation(minimumInterval: 0.5)) { _ in
+                    ZStack {
+                        Circle().stroke(Color.white.opacity(0.16), lineWidth: 2)
+                        Circle()
+                            .trim(from: 0, to: compactTimerRingProgress(for: model))
+                            .stroke(compactTimerAccentColor(for: model), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: compactTimerBadgeSize, height: compactTimerBadgeSize)
+                }
+            }
+        case .recorder:
+            if let model = compactRecorderLiveModel ?? lastCompactRecorderModel {
+                TimelineView(.animation(minimumInterval: 0.08)) { _ in
+                    CompactRecorderWaveformView(levels: model.levels, color: .red)
+                }
+            }
+        case .sports:
+            Image(systemName: "sportscourt.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.85))
+        case .openCodeLimits:
+            if let model = compactOpenCodeLiveModel ?? lastCompactOpenCodeModel {
+                let primary = openCodePrimaryWindow(openCodeLimitWindows(for: model))
+                ZStack {
+                    Circle().stroke(Color.white.opacity(0.16), lineWidth: 2)
+                    Circle()
+                        .trim(from: 0, to: openCodeRingFraction(for: primary))
+                        .stroke(openCodeAccentColor(for: primary?.usagePercent ?? 0),
+                                style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: compactTimerBadgeSize, height: compactTimerBadgeSize)
+            }
+        case .bambuddy:
+            if let snapshot = compactBambuddyLiveSnapshot ?? lastCompactBambuddySnapshot {
+                bambuddyRing(snapshot)
+            }
+        case .github:
+            githubBadge(count: max(compactGitHubLiveRuns.count, lastCompactGitHubRuns.count))
+        case .bluetooth, .caffeine, .customPeek, .pair:
+            EmptyView()
+        }
+    }
+
+    /// Opens the notch on the tab that belongs to a closed-notch activity.
+    private func openTab(for kind: CompactActivityKind) {
+        let widgetType: WidgetManifest.Interactive.Kind?
+        switch kind {
+        case .openChamberStatus: widgetType = .openChamberStatus
+        case .timer: widgetType = .timer
+        case .recorder: widgetType = .voiceRecorder
+        case .sports: widgetType = .sports
+        case .openCodeLimits: widgetType = .openCodeLimits
+        case .bambuddy: widgetType = .bambuddy
+        case .github: widgetType = .github
+        default: widgetType = nil
+        }
+        if let widgetType,
+           let widget = widgetEngine.widgets.first(where: {
+               $0.manifest.kind == .interactive && $0.manifest.interactive?.type == widgetType
+           }) {
+            coordinator.currentView = .widget(id: widget.id)
+        } else {
+            coordinator.currentView = .home
+        }
+        _ = doOpen()
     }
 
     @ViewBuilder
@@ -1146,6 +1477,114 @@ struct ContentView: View {
             let totalMinutes = max(1, Int(ceil(remaining / 60)))
             if totalMinutes >= 60 { return "\(totalMinutes / 60)h \(totalMinutes % 60)m" }
             return "\(totalMinutes)m"
+        }
+
+        // MARK: - GitHub CI — compact closed-notch activity
+
+        /// Spinning arc around the code glyph, with a count when several runs go.
+        private func githubBadge(count: Int) -> some View {
+            ZStack {
+                Circle().stroke(Color.white.opacity(0.16), lineWidth: 2)
+                SpinningArc(color: .orange, lineWidth: 2.5)
+                Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    .font(.system(size: 6.5, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .frame(width: compactTimerBadgeSize, height: compactTimerBadgeSize)
+            .overlay(alignment: .topTrailing) {
+                if count > 1 {
+                    Text("\(count)")
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 3)
+                        .frame(minWidth: 11, minHeight: 11)
+                        .background(Color.white, in: Capsule())
+                        .offset(x: 6, y: -5)
+                }
+            }
+        }
+
+        @ViewBuilder
+        private func githubCompactActivity(runs: [GHRun]) -> some View {
+            HStack(spacing: 0) {
+                githubBadge(count: runs.count)
+                    .frame(width: githubLeadingWidth, height: displayClosedNotchHeight)
+                    .contentShape(Rectangle())
+                    .onTapGesture { openTab(for: .github) }
+
+                Rectangle()
+                    .fill(.black)
+                    .frame(width: vm.closedNotchSize.width - 4 + (2 * liveActivityEdgeMargin))
+
+                // Elapsed time of the oldest running job.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let seconds = max(0, Int(context.date.timeIntervalSince(runs.first?.startedAt ?? context.date)))
+                    Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
+                        .font(.system(size: 13, weight: .regular, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.orange)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .frame(width: githubTrailingWidth, height: displayClosedNotchHeight, alignment: .center)
+            }
+            .frame(width: githubCompactWidth, height: displayClosedNotchHeight, alignment: .center)
+        }
+
+        // MARK: - Bambuddy printers — compact closed-notch activity
+
+        /// Progress ring of the print that finishes first, with a count badge
+        /// when several printers are busy.
+        private func bambuddyRing(_ snapshot: BambuddySnapshot) -> some View {
+            let lead = snapshot.lead
+            let color = (lead?.needsAttention ?? false) ? (lead?.hasError == true ? Color.red : lead?.phase.color ?? .white) : BambuddyPhase.printing.color
+            return ZStack {
+                Circle().stroke(Color.white.opacity(0.16), lineWidth: 2)
+                Circle()
+                    .trim(from: 0, to: CGFloat((lead?.progress ?? 0) / 100))
+                    .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: lead?.phase == .paused ? "pause.fill" : "cube.fill")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(color)
+            }
+            .frame(width: compactTimerBadgeSize, height: compactTimerBadgeSize)
+            .overlay(alignment: .topTrailing) {
+                if snapshot.active.count > 1 {
+                    Text("\(snapshot.active.count)")
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 3)
+                        .frame(minWidth: 11, minHeight: 11)
+                        .background(Color.white, in: Capsule())
+                        .offset(x: 6, y: -5)
+                }
+            }
+        }
+
+        @ViewBuilder
+        private func bambuddyCompactActivity(snapshot: BambuddySnapshot) -> some View {
+            let lead = snapshot.lead
+            HStack(spacing: 0) {
+                bambuddyRing(snapshot)
+                    .frame(width: bambuddyLeadingWidth, height: displayClosedNotchHeight)
+                    .contentShape(Rectangle())
+                    .onTapGesture { openTab(for: .bambuddy) }
+
+                Rectangle()
+                    .fill(.black)
+                    .frame(width: vm.closedNotchSize.width - 4 + (2 * liveActivityEdgeMargin))
+
+                Text(lead?.remainingMinutes.map(BambuddyFormatting.compactMinutes) ?? "\(Int(lead?.progress ?? 0))%")
+                    .font(.system(size: 13, weight: .regular, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(lead?.phase == .paused ? Color.yellow : BambuddyPhase.printing.color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: bambuddyTrailingWidth, height: displayClosedNotchHeight, alignment: .center)
+            }
+            .frame(width: bambuddyCompactWidth, height: displayClosedNotchHeight, alignment: .center)
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: snapshot)
         }
 
         // MARK: - OpenChamber status — compact closed-notch activity
@@ -1340,7 +1779,14 @@ struct ContentView: View {
     private func customPeekLabel(_ peek: CustomPeek, left: Bool) -> some View {
         let text = left ? peek.title : (peek.message ?? "")
         HStack(spacing: 5) {
-            if left, let icon = peek.icon, !icon.isEmpty { Image(systemName: icon).foregroundStyle(peek.accent) }
+            if left, let icon = peek.icon, !icon.isEmpty {
+                // Home Assistant alerts use the device's own Material Design icon.
+                if icon.hasPrefix("mdi:") {
+                    MDIIcon(name: icon, size: 15).foregroundStyle(peek.accent)
+                } else {
+                    Image(systemName: icon).foregroundStyle(peek.accent)
+                }
+            }
             Text(text)
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(left ? .white : peek.accent)
@@ -1514,11 +1960,17 @@ struct ContentView: View {
 
     // MARK: - Hover Management
 
+    private static func pointerIsInNotchWindow() -> Bool {
+        let point = NSEvent.mouseLocation
+        return NSApp.windows.contains { $0 is InterestingNotchSkyLightWindow && $0.isVisible && $0.frame.contains(point) }
+    }
+
     private func handleHover(_ hovering: Bool) {
         if coordinator.firstLaunch { return }
         hoverTask?.cancel()
         
         if hovering {
+            holdOpenAfterTabSwitch = false
             withAnimation(animationSpring) {
                 isHovering = true
             }
@@ -1547,6 +1999,13 @@ struct ContentView: View {
             hoverTask = Task {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard !Task.isCancelled else { return }
+                // Right after a tab switch, wait until the pointer actually
+                // leaves the notch area (or comes back, which cancels this).
+                while self.holdOpenAfterTabSwitch && Self.pointerIsInNotchWindow() {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled else { return }
+                }
+                self.holdOpenAfterTabSwitch = false
                 
                 await MainActor.run {
                     withAnimation(animationSpring) {
@@ -1982,6 +2441,64 @@ struct ContentView: View {
         return model.snapshot
     }
 
+    private var compactBambuddyModel: BambuddyWidgetModel? {
+        widgetEngine.widgets.first(where: {
+            $0.manifest.kind == .interactive && $0.manifest.interactive?.type == .bambuddy
+        })?.interactiveRuntime as? BambuddyWidgetModel
+    }
+
+    /// Non-nil only while something is printing and the widget opts in.
+    private var compactBambuddyLiveSnapshot: BambuddySnapshot? {
+        guard let model = compactBambuddyModel, model.showsInClosedNotch,
+              let snapshot = model.snapshot, !snapshot.active.isEmpty,
+              !vm.hideOnClosed,
+              !coordinator.expandingView.show || coordinator.expandingView.type == .music
+        else { return nil }
+        return snapshot
+    }
+
+    private var compactGitHubModel: GitHubWidgetModel? {
+        widgetEngine.widgets.first(where: {
+            $0.manifest.kind == .interactive && $0.manifest.interactive?.type == .github
+        })?.interactiveRuntime as? GitHubWidgetModel
+    }
+
+    /// Running CI on your branches, when the widget opts in.
+    private var compactGitHubLiveRuns: [GHRun] {
+        guard let model = compactGitHubModel, model.showsInClosedNotch,
+              !vm.hideOnClosed,
+              !coordinator.expandingView.show || coordinator.expandingView.type == .music
+        else { return [] }
+        return model.activeRuns
+    }
+
+    private var compactGitHubModelPublisher: AnyPublisher<Void, Never> {
+        guard let model = compactGitHubModel else {
+            return Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
+        }
+        return model.objectWillChange.eraseToAnyPublisher()
+    }
+
+    private var compactHomeAssistantModel: HomeAssistantWidgetModel? {
+        widgetEngine.widgets.first(where: {
+            $0.manifest.kind == .interactive && $0.manifest.interactive?.type == .homeAssistant
+        })?.interactiveRuntime as? HomeAssistantWidgetModel
+    }
+
+    private var compactHomeAssistantModelPublisher: AnyPublisher<Void, Never> {
+        guard let model = compactHomeAssistantModel else {
+            return Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
+        }
+        return model.$alert.map { _ in () }.eraseToAnyPublisher()
+    }
+
+    private var compactBambuddyModelPublisher: AnyPublisher<Void, Never> {
+        guard let model = compactBambuddyModel else {
+            return Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
+        }
+        return model.objectWillChange.eraseToAnyPublisher()
+    }
+
     private var compactOpenChamberModelPublisher: AnyPublisher<Void, Never> {
         guard let model = compactOpenChamberModel else {
             return Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
@@ -2064,22 +2581,11 @@ struct ContentView: View {
             return baseArtSize
         }()
 
-        let closedCornerRadius: CGFloat = {
-            let base = MusicPlayerImageSizes.cornerRadiusInset.closed
-            if let scale = cornerRadiusScaleFactor {
-                return max(0, base * scale)
-            }
-            return base
-        }()
-
+        // Appears in place; no matched-geometry flight from the open player.
         return Image(nsImage: musicManager.albumArt)
             .resizable()
             .aspectRatio(contentMode: .fit)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: closedCornerRadius)
-            )
-            .matchedGeometryEffect(id: "albumArt", in: albumArtNamespace)
+            .clipShape(RoundedRectangle(cornerRadius: scaledArtSize * 0.3, style: .continuous))
             .frame(
                 width: scaledArtSize,
                 height: scaledArtSize
@@ -2211,3 +2717,4 @@ struct GeneralDropTargetDelegate: DropDelegate {
         .environmentObject(vm)
         .frame(width: vm.notchSize.width, height: vm.notchSize.height)
 }
+

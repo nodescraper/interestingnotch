@@ -3,8 +3,8 @@
 //  InterestingNotch
 //
 //  Created by Codex on 2026-07-13.
-//  Horizontal Apple-like layout: signature swatch, a clean value column
-//  (HEX hero + copyable RGB/HSL), and a saved-colors strip filling the right.
+//  Apple-like layout: a plain swatch with the eyedropper on it, the values
+//  as a grouped list (click a row to copy), and recent colors on the right.
 //
 
 import SwiftUI
@@ -14,156 +14,144 @@ struct ColorPickerWidgetPageView: View {
 
     @ObservedObject var model: ColorPickerWidgetModel
 
-    private let accent = Color.effectiveAccent
-
     @State private var copiedFormat: ColorPickerFormat?
-
-    // Layout constants.
-    private let hPadding: CGFloat = 14
-    private let vPadding: CGFloat = 12
-    private let swatchSize: CGFloat = 110
+    @State private var hoveredFormat: ColorPickerFormat?
 
     var body: some View {
-        HStack(spacing: 16) {
-            swatch
-            values
-            Spacer(minLength: 8)
-            savedColors
+        // Everything fills the page height, so the margins match the other tabs.
+        GeometryReader { geo in
+            let height = geo.size.height
+            HStack(alignment: .top, spacing: NotchMetrics.gap) {
+                swatch(size: height)
+                values(height: height)
+                savedColors(height: height)
+            }
         }
-        .padding(.horizontal, hPadding)
-        .padding(.vertical, vPadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 
-    // MARK: - Signature swatch
+    // MARK: - Swatch
 
-    private var swatch: some View {
-        ZStack(alignment: .bottomTrailing) {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(model.color.swiftUIColor)
-                .blur(radius: 14)
-                .opacity(0.5)
-
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+    private func swatch(size: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            RoundedRectangle(cornerRadius: NotchMetrics.cardRadius, style: .continuous)
                 .fill(model.color.swiftUIColor)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(.white.opacity(0.14), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: NotchMetrics.cardRadius, style: .continuous)
+                        .strokeBorder(.white.opacity(0.16), lineWidth: 0.5)
                 )
+                .overlay(alignment: .bottomTrailing) {
+                    Button {
+                        Task { await model.pickScreenColor() }
+                    } label: {
+                        Image(systemName: "eyedropper")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
+                            .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(7)
+                    .help("Pick a color from the screen")
+                }
                 .animation(.spring(response: 0.4, dampingFraction: 0.85), value: model.color)
-
-            Button {
-                Task { await model.pickScreenColor() }
-            } label: {
-                Image(systemName: "eyedropper")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 30, height: 30)
-                    .background(.black.opacity(0.32), in: Circle())
-                    .overlay(Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .padding(8)
-            .help("Pick a color from screen")
         }
-        .frame(width: swatchSize, height: swatchSize)
+        .frame(width: size, height: size)
     }
 
-    // MARK: - Value column
+    // MARK: - Values (grouped list, like System Settings)
 
-    private var values: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            hexRow
-            valueRow(label: "RGB", value: model.color.cssRGBString, format: .rgb)
-                .padding(.top, 10)
-            valueRow(label: "HSL", value: model.color.cssHSLString, format: .hsl)
-                .padding(.top, 6)
+    private func values(height: CGFloat) -> some View {
+        let rowHeight = (height - 1) / 3
+        return VStack(spacing: 0) {
+            valueRow(label: "Hex", value: model.displayHex, format: .hex, height: rowHeight)
+            divider
+            valueRow(label: "RGB", value: model.color.cssRGBString, format: .rgb, height: rowHeight)
+            divider
+            valueRow(label: "HSL", value: model.color.cssHSLString, format: .hsl, height: rowHeight)
         }
-        .frame(minWidth: 150, alignment: .leading)
-        .frame(height: swatchSize, alignment: .top)
+        .clipShape(RoundedRectangle(cornerRadius: NotchMetrics.cardRadius, style: .continuous))
+        .widgetCardBackground()
+        .frame(maxWidth: .infinity)
     }
 
-    private var hexRow: some View {
-        Button {
-            copy(model.displayHex, format: .hex)
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(model.displayHex)
-                    .font(.system(size: 14, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .contentTransition(.numericText())
-
-                Image(systemName: copiedFormat == .hex ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(copiedFormat == .hex ? accent : .white.opacity(0.4))
-                    .contentTransition(.symbolEffect(.replace))
-
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("Copy HEX")
+    private var divider: some View {
+        Rectangle()
+            .fill(.white.opacity(0.08))
+            .frame(height: 0.5)
+            .padding(.leading, NotchMetrics.cardPadding)
     }
 
-    private func valueRow(label: String, value: String, format: ColorPickerFormat) -> some View {
-        Button {
+    private func valueRow(label: String, value: String, format: ColorPickerFormat, height rowHeight: CGFloat) -> some View {
+        let copied = copiedFormat == format
+        let hovered = hoveredFormat == format
+        return Button {
             copy(value, format: format)
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Text(label)
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(accent)
-                    .tracking(0.8)
-                    .frame(width: 28, alignment: .leading)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .frame(width: 34, alignment: .leading)
 
                 Text(value)
-                    .font(.system(size: 12.5, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.75))
+                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.92))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .minimumScaleFactor(0.7)
+                    .textSelection(.disabled)
 
                 Spacer(minLength: 6)
 
-                Image(systemName: copiedFormat == format ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(copiedFormat == format ? accent : .white.opacity(0.3))
-                    .contentTransition(.symbolEffect(.replace))
+                Group {
+                    if copied {
+                        Label("Copied", systemImage: "checkmark")
+                            .labelStyle(.titleAndIcon)
+                            .foregroundStyle(.green)
+                    } else {
+                        Image(systemName: "doc.on.doc")
+                            .foregroundStyle(.white.opacity(hovered ? 0.7 : 0.28))
+                    }
+                }
+                .font(.system(size: 11, weight: .semibold))
+                .transition(.opacity)
             }
+            .padding(.horizontal, NotchMetrics.cardPadding)
+            .frame(height: rowHeight)
+            .background(hovered ? Color.white.opacity(0.05) : .clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hoveredFormat = $0 ? format : (hoveredFormat == format ? nil : hoveredFormat) }
         .help("Copy \(label)")
     }
 
-    // MARK: - Saved colors (right strip)
+    // MARK: - Recents
 
-    private var savedColors: some View {
-        let dot: CGFloat = 22
+    private func savedColors(height: CGFloat) -> some View {
+        let dot: CGFloat = 20
         let spacing: CGFloat = 8
-        let rows = max(1, Int((swatchSize + spacing) / (dot + spacing)))
-        let capacity = rows * 2
+        let columns = 3
+        let inner = height - 2 * NotchMetrics.cardPadding
+        let rows = max(1, Int((inner - 19 + spacing) / (dot + spacing)))
+        let capacity = rows * columns
+        let width = CGFloat(columns) * dot + CGFloat(columns - 1) * spacing
 
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("SAVED")
-                .font(.system(size: 9, weight: .bold, design: .rounded))
-                .tracking(1.4)
-                .foregroundStyle(.white.opacity(0.35))
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Recents")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
 
             if model.recentHistory.isEmpty {
-                Text("Picks appear here")
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                Text("Picked colors show up here")
+                    .font(.system(size: 11))
                     .foregroundStyle(.white.opacity(0.3))
-                    .frame(width: dot * 2 + spacing, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 let entries = Array(model.recentHistory.prefix(capacity))
                 LazyVGrid(
-                    columns: [GridItem(.fixed(dot), spacing: spacing),
-                              GridItem(.fixed(dot), spacing: spacing)],
+                    columns: Array(repeating: GridItem(.fixed(dot), spacing: spacing), count: columns),
                     alignment: .leading,
                     spacing: spacing
                 ) {
@@ -175,7 +163,7 @@ struct ColorPickerWidgetPageView: View {
                                 Circle()
                                     .fill(restored.swiftUIColor)
                                     .frame(width: dot, height: dot)
-                                    .overlay(Circle().strokeBorder(.white.opacity(0.15), lineWidth: 1))
+                                    .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
                             }
                         }
                         .buttonStyle(.plain)
@@ -184,8 +172,9 @@ struct ColorPickerWidgetPageView: View {
                 }
             }
         }
-        .frame(width: dot * 2 + spacing, height: swatchSize, alignment: .top)
+        .frame(width: width, height: inner, alignment: .topLeading)
         .clipped()
+        .widgetCard()
     }
 
     // MARK: - Copy handling

@@ -8,25 +8,36 @@ struct CustomWidgetsSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle(isOn: $enabled) {
-                    HStack(spacing: 8) { Text("Enable custom widgets"); customBadge(text: "Beta") }
-                }
-                if enabled {
-                    LabeledContent("Watched folder") { Text(watcher.folderURL.path).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
+            SettingsHeaderSection(info: SettingsPage.customWidgets.info, isOn: $enabled)
+            if enabled {
+                Section {
+                    LabeledContent("Folder") {
+                        Text(watcher.folderURL.path)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                    LabeledContent("Status") {
+                        HStack(spacing: 6) {
+                            Circle().fill(watcher.isWatching ? .green : .secondary).frame(width: 7, height: 7)
+                            Text(watcher.isWatching ? "Watching" : "Not watching")
+                        }
+                    }
                     HStack {
-                        Circle().fill(watcher.isWatching ? .green : .secondary).frame(width: 7, height: 7)
-                        Text(watcher.isWatching ? "Watching for sneak peeks" : "Watcher is off").foregroundStyle(.secondary)
                         Spacer()
-                        Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([watcher.folderURL]) }
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([watcher.folderURL]) }
                         Button("Rescan") { watcher.rescan() }
                     }
+                } header: {
+                    Text("Peek folder")
+                } footer: {
+                    Text("Add one JSON file per sneak peek to this folder. The file name is the peek's ID; delete the file to remove the peek.")
                 }
-            } header: { Text("Custom Widgets") } footer: {
-                Text("Write one JSON file per sneak peek to ~/.interestingnotch/peeks. The filename becomes its id; remove the file to clear it.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                SettingsOffNote(text: "Turn on to show sneak peeks from your own JSON files. This feature is in beta.")
             }
             if enabled && !watcher.parseErrors.isEmpty {
-                Section("File errors") {
+                Section("Errors") {
                     ForEach(watcher.parseErrors.keys.sorted(), id: \.self) { id in
                         LabeledContent(id) { Text(watcher.parseErrors[id] ?? "Unknown error").foregroundStyle(.red) }
                     }
@@ -35,23 +46,20 @@ struct CustomWidgetsSettingsView: View {
             if enabled {
                 Section {
                     if watcher.availablePeeks.isEmpty {
-                        Text("No valid JSON peek files found.").foregroundStyle(.secondary)
+                        Text("No valid peek files yet.").foregroundStyle(.secondary)
                     } else {
                         ForEach(watcher.availablePeeks) { peek in
                             peekSettingsRow(peek)
                         }
                     }
                 } header: {
-                    Text("Peek files")
+                    Text("Peeks")
                 } footer: {
-                    Text("Persistent peeks stay visible until their file is removed or its duration expires. Pop-up peeks hide after the selected time while their file remains available for the next update.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("Persistent peeks stay until their file is removed or their duration ends. Pop-up peeks hide after the chosen time; the file stays for the next update.")
                 }
             }
         }
-        .accentColor(.effectiveAccent)
-        .navigationTitle("Custom Widgets")
+        .navigationTitle(SettingsPage.customWidgets.info.title)
         .onAppear { syncWatcher(enabled) }
         .onChange(of: enabled) { _, value in syncWatcher(value) }
     }

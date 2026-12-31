@@ -930,6 +930,67 @@ final class WidgetExtractorTests: XCTestCase {
         XCTAssertEqual(resolved!.loadAverageText, "Load 1.23 0.98 0.77")
     }
 
+    func testSystemMonitorSnapshotRoundTripsDetailFields() throws {
+        var snapshot = SystemMonitorSnapshot(
+            cpuPercent: 7,
+            memoryPercent: 69,
+            diskPercent: 44,
+            uptimeText: "1h",
+            loadAverageText: "0.5 0.5 0.5",
+            networkBytesPerSec: 1_000,
+            networkPeakBytesPerSec: 2_000
+        )
+        snapshot.cpuUserPercent = 5
+        snapshot.cpuSystemPercent = 2
+        snapshot.cpuHistory = [3, 7]
+        snapshot.memoryUsedBytes = 11
+        snapshot.memoryTotalBytes = 16
+        snapshot.memoryPressure = .warning
+        snapshot.diskUsedBytes = 40
+        snapshot.diskTotalBytes = 100
+        snapshot.networkDownBytesPerSec = 800
+        snapshot.networkUpBytesPerSec = 200
+        snapshot.networkHistory = [500, 1_000]
+
+        let parsed = try XCTUnwrap(SystemMonitorSnapshot(widgetValue: snapshot.widgetValue))
+
+        XCTAssertEqual(parsed, snapshot)
+        XCTAssertEqual(parsed.memoryAvailableBytes, 5)
+        XCTAssertEqual(parsed.diskFreeBytes, 60)
+    }
+
+    func testTabOrderingFollowsSavedOrderAndAppendsUnknownTabs() {
+        let defaultOrder = ["shelf", "widget:a", "widget:b", "widget:c"]
+
+        XCTAssertEqual(TabOrdering.apply(defaultOrder, order: [], id: { $0 }), defaultOrder)
+        XCTAssertEqual(
+            TabOrdering.apply(defaultOrder, order: ["widget:b", "shelf"], id: { $0 }),
+            ["widget:b", "shelf", "widget:a", "widget:c"]
+        )
+        // Saved ids that are no longer present are ignored.
+        XCTAssertEqual(
+            TabOrdering.apply(["widget:a", "shelf"], order: ["widget:gone", "shelf", "widget:a"], id: { $0 }),
+            ["shelf", "widget:a"]
+        )
+    }
+
+    func testSystemMonitorDetailHelpers() {
+        let previous = SystemMonitorCPUCounters(user: 0, system: 0, idle: 0, nice: 0)
+        let current = SystemMonitorCPUCounters(user: 15, system: 5, idle: 75, nice: 5)
+        let breakdown = current.breakdown(since: previous)
+        XCTAssertEqual(breakdown.user, 20, accuracy: 0.001)
+        XCTAssertEqual(breakdown.system, 5, accuracy: 0.001)
+
+        XCTAssertEqual(SystemMonitorMemoryPressure(kernelLevel: 1), .normal)
+        XCTAssertEqual(SystemMonitorMemoryPressure(kernelLevel: 2), .warning)
+        XCTAssertEqual(SystemMonitorMemoryPressure(kernelLevel: 4), .critical)
+        XCTAssertNil(SystemMonitorMemoryPressure(kernelLevel: 0))
+
+        var history = SystemMonitorHistory(capacity: 3)
+        [1, 2, 3, 4].forEach { history.append($0) }
+        XCTAssertEqual(history.values, [2, 3, 4])
+    }
+
     @MainActor
     func testTimerWidgetModelUpdatesSneakPeekAcrossRunPauseAndReset() {
         let controller = RecordingTimerSneakPeekController()
