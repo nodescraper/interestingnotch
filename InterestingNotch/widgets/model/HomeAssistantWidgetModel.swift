@@ -27,6 +27,15 @@ struct HAEntity: Identifiable, Equatable {
     let brightness: Double?
     let isDimmable: Bool
     let color: Color?
+    /// The light can show colors (hs, rgb, xy…).
+    var supportsColor = false
+    /// White tones in kelvin, for lights that can change them.
+    var kelvinRange: ClosedRange<Double>?
+    /// Current hue (0...360) and white tone; only the active one is set.
+    var hue: Double?
+    var kelvin: Double?
+
+    var hasColorControls: Bool { domain == "light" && (supportsColor || kelvinRange != nil) }
 
     var domain: String { String(id.split(separator: ".").first ?? "") }
     var isToggleable: Bool { ["light", "switch", "input_boolean"].contains(domain) }
@@ -267,6 +276,19 @@ final class HomeAssistantWidgetModel: ObservableObject, InteractiveWidgetRuntime
         }
     }
 
+    /// Turns the light on in a color (hue 0...360, saturation 0...100).
+    func setColor(_ entity: HAEntity, hue: Double, saturation: Double = 100) {
+        callService(domain: "light", service: "turn_on", entityID: entity.id,
+                    data: ["hs_color": [hue.rounded(), saturation.rounded()]])
+    }
+
+    /// Turns the light on in a white tone. Home Assistant converts it to a
+    /// color for lights that only do colors.
+    func setKelvin(_ entity: HAEntity, to kelvin: Double) {
+        callService(domain: "light", service: "turn_on", entityID: entity.id,
+                    data: ["color_temp_kelvin": Int(kelvin.rounded())])
+    }
+
     /// Every light, switch and sensor with its room, for the picker.
     func fetchCatalog() async throws -> [HACatalogEntity] {
         async let statesAny = request(["type": "get_states"])
@@ -472,6 +494,14 @@ final class HomeAssistantWidgetModel: ObservableObject, InteractiveWidgetRuntime
         }
         let brightness = (attributes["brightness"] as? Double).map { $0 / 255 }
             ?? (attributes["brightness"] as? Int).map { Double($0) / 255 }
+        let supportsColor = !Set(modes).isDisjoint(with: ["hs", "rgb", "rgbw", "rgbww", "xy"])
+        var kelvinRange: ClosedRange<Double>?
+        if supportsColor || modes.contains("color_temp") {
+            let low = attributes["min_color_temp_kelvin"] as? Double ?? 2000
+            let high = attributes["max_color_temp_kelvin"] as? Double ?? 6500
+            if low < high { kelvinRange = low...high }
+        }
+        let showsWhite = attributes["color_mode"] as? String == "color_temp"
         return HAEntity(
             id: id,
             state: state,
@@ -481,7 +511,11 @@ final class HomeAssistantWidgetModel: ObservableObject, InteractiveWidgetRuntime
             unit: attributes["unit_of_measurement"] as? String,
             brightness: on ? brightness : nil,
             isDimmable: dimmable,
-            color: color
+            color: color,
+            supportsColor: supportsColor,
+            kelvinRange: kelvinRange,
+            hue: on && !showsWhite ? (attributes["hs_color"] as? [Double])?.first : nil,
+            kelvin: on && showsWhite ? attributes["color_temp_kelvin"] as? Double : nil
         )
     }
 

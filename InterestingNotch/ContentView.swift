@@ -1193,7 +1193,8 @@ struct ContentView: View {
 
             HStack {
                 AudioSpectrumView(
-                    isPlaying: musicManager.isPlaying,
+                    // Rate 0 while "playing": the song is still loading.
+                    isPlaying: musicManager.isPlaying && musicManager.playbackRate > 0,
                     tintColor: Defaults[.coloredSpectrogram]
                     ? Color(nsColor: musicManager.avgColor).ensureMinimumBrightness(factor: 0.5)
                     : Color.gray

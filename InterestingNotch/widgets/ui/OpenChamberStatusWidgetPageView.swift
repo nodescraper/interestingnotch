@@ -545,7 +545,7 @@ struct OpenChamberStatusWidgetPageView: View {
     private var emptyState: some View {
         VStack(spacing: 8) {
             OpenChamberStateGlyph(headline: snapshot.headline, size: 20)
-            Text(snapshot.isOnline ? "No agent activity in the last 30 minutes" : "Start OpenChamber to see your agents")
+            Text(snapshot.isOnline ? "No agent sessions in the last day" : "Start OpenChamber to see your agents")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(0.5))
             if snapshot.isOnline {
