@@ -2489,7 +2489,10 @@ struct ContentView: View {
         guard let model = compactHomeAssistantModel else {
             return Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
         }
-        return model.$alert.map { _ in () }.eraseToAnyPublisher()
+        // `$alert` replays its current value to every new subscriber, and this
+        // publisher is rebuilt on each body pass. Without dropFirst that replay
+        // triggers another pass, looping forever.
+        return model.$alert.dropFirst().map { _ in () }.eraseToAnyPublisher()
     }
 
     private var compactBambuddyModelPublisher: AnyPublisher<Void, Never> {

@@ -11,7 +11,10 @@ import SwiftUI
 
 struct GeneralSettings: View {
     @State private var showLanguageRestartAlert = false
-    @ObservedObject var coordinator = InterestingViewCoordinator.shared
+    // Read the one value this page needs instead of observing the coordinator:
+    // it changes with every notch activity, and SwiftUI leaks observation
+    // trackers each time the segmented picker below is laid out again.
+    @AppStorage("openLastTabByDefault") private var openLastTabByDefault = false
 
     @Default(.appLanguage) var appLanguage
     @Default(.gestureSensitivity) var gestureSensitivity
@@ -64,7 +67,10 @@ struct GeneralSettings: View {
                             name: Notification.Name.notchHeightChanged, object: nil)
                     }
                 }
-                Toggle("Reopen the last tab", isOn: $coordinator.openLastTabByDefault)
+                Toggle("Reopen the last tab", isOn: Binding(
+                    get: { openLastTabByDefault },
+                    set: { InterestingViewCoordinator.shared.openLastTabByDefault = $0 }
+                ))
                 Defaults.Toggle(key: .enableHaptics) {
                     Text("Haptic feedback")
                 }
